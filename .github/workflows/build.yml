@@ -2,6 +2,7 @@ name: .NET
 
 on:
   push:
+    tags: [ "v*.*.*" ]
     branches: [ "master" ]
   pull_request:
     branches: [ "master" ]
@@ -89,3 +90,106 @@ jobs:
 
       - name: Test
         run: dotnet test tests/Legacinator.Core.Tests/Legacinator.Core.Tests.csproj -c Release --no-restore
+
+  sign:
+    name: ${{ github.ref_type == 'tag' && 'Sign release' || 'Check signing inputs' }}
+    needs: [build, portable-tests]
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted && github.repository == 'nefarius/Legacinator')
+    runs-on: windows-latest
+    steps:
+      - name: Download tested build
+        uses: actions/download-artifact@v8
+        with:
+          name: legacinator-net48
+          path: release
+
+      - name: Check signing inputs
+        shell: pwsh
+        run: |
+          $exe = Get-Item -LiteralPath release/Legacinator.exe
+          if (-not (Test-Path -LiteralPath release/Legacinator.exe.config -PathType Leaf)) {
+            throw 'Missing Legacinator.exe.config'
+          }
+          if ((Get-AuthenticodeSignature -LiteralPath $exe.FullName).Status -ne 'NotSigned') {
+            throw 'Expected an unsigned Legacinator.exe'
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tag = $env:GITHUB_REF_NAME
+            if ($tag -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or $exe.VersionInfo.FileVersion -ne "$($tag.Substring(1)).0") {
+              throw "Expected a vMAJOR.MINOR.PATCH tag matching file version $($exe.VersionInfo.FileVersion), got $tag"
+            }
+          }
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.x
+
+      - name: Validate SignRelay submission without credentials
+        if: github.event_name == 'pull_request'
+        uses: nefarius/SignRelay@31a8d34f0d7da6e44e9c4a794b0f51e0f5f2e8fd
+        with:
+          server: https://relay.invalid
+          token: dry-run
+          dry-run: true
+          in-place: true
+          files: release/Legacinator.exe
+
+      - name: Require signing configuration
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          SERVER: ${{ vars.SIGN_RELAY_SERVER }}
+          CI_TOKEN: ${{ secrets.SIGN_RELAY_CI_TOKEN }}
+        run: |
+          if (-not $env:SERVER) { throw 'Set repository variable SIGN_RELAY_SERVER.' }
+          if (-not $env:CI_TOKEN) { throw 'Set repository secret SIGN_RELAY_CI_TOKEN.' }
+
+      - name: Sign executable
+        if: github.ref_type == 'tag'
+        uses: nefarius/SignRelay@31a8d34f0d7da6e44e9c4a794b0f51e0f5f2e8fd
+        with:
+          server: ${{ vars.SIGN_RELAY_SERVER }}
+          token: ${{ secrets.SIGN_RELAY_CI_TOKEN }}
+          in-place: true
+          files: release/Legacinator.exe
+
+      - name: Verify Authenticode signature and package
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature -LiteralPath release/Legacinator.exe
+          if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate) {
+            throw "Invalid signature on Legacinator.exe ($($sig.Status))"
+          }
+          Write-Host "Signed by $($sig.SignerCertificate.Subject)"
+          Compress-Archive -LiteralPath release/Legacinator.exe,release/Legacinator.exe.config -DestinationPath release/Legacinator.zip
+
+      - name: Upload signed assets
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: legacinator-signed
+          if-no-files-found: error
+          path: |
+            release/Legacinator.exe
+            release/Legacinator.zip
+
+  draft-release:
+    name: Create draft release
+    needs: sign
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: legacinator-signed
+
+      - name: Draft release for the signed tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "$GITHUB_REF_NAME" Legacinator.exe Legacinator.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes --title "$GITHUB_REF_NAME"
