@@ -50,15 +50,26 @@ public partial class MainWindow : MetroWindow
 
     private readonly bool _skipDeviceRefresh;
 
-    public MainWindow()
-    {
-        InitializeComponent();
-        Height = Math.Min(Height, SystemParameters.WorkArea.Height - 32);
+    private readonly List<Action> _updaterRepairs = new();
+    private bool _inspectionIncomplete;
 
+    internal static void ConfigureLogging()
+    {
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Debug()
             .WriteTo.File("Legacinator.log")
             .CreateLogger();
+    }
+
+    public MainWindow() : this(unattended: false) { }
+
+    internal MainWindow(bool unattended)
+    {
+        // Explicit CLI mode bypasses UI setup and parent-process updater detection.
+        if (unattended) return;
+        InitializeComponent();
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height - 32);
+        ConfigureLogging();
 
         try
         {
@@ -163,11 +174,37 @@ public partial class MainWindow : MetroWindow
         }
     }
 
+    internal ScanSnapshot ScanUnattended()
+    {
+        DetectAll();
+        foreach (ScanRow row in _rows)
+        {
+            Log.Information("{Kind}: {Product} - {Title}", row.Kind, row.Product, row.Title);
+        }
+
+        var snapshot = new ScanSnapshot(_rows, _inspectionIncomplete, _updaterRepairs);
+        LogScanSummary(snapshot.Issues, _rows.Count - snapshot.Issues);
+        return snapshot;
+    }
+
+    private void DetectAll()
+    {
+        _rows.Clear();
+        _actionsToRun.Clear();
+        _updaterRepairs.Clear();
+        _inspectionIncomplete = false;
+        DetectHidGuardian();
+        DetectScpComponents();
+        DetectViGEmBus();
+        DetectHidHide();
+        DetectBthPS3();
+        DetectDsHidMini();
+        if (!_isInUpdaterMode) DetectOrphanPackages();
+    }
+
     private async Task Refresh()
     {
         var expanded = _rows.Where(r => r.IsExpanded).Select(r => (r.Product, r.Title)).ToList();
-        _rows.Clear();
-        _actionsToRun.Clear();
         ScanProgress.Visibility = Visibility.Visible;
         ShowStatus("Scanning…", "Checking devices and driver configurations", "\uE895", "ScanAccent");
         bool timedOut = false;
@@ -184,16 +221,7 @@ public partial class MainWindow : MetroWindow
             }
 
             await refreshTask;
-            await Task.Run(() =>
-            {
-                DetectHidGuardian();
-                DetectScpComponents();
-                DetectViGEmBus();
-                DetectHidHide();
-                DetectBthPS3();
-                DetectDsHidMini();
-                if (!_isInUpdaterMode) DetectOrphanPackages();
-            });
+            await Task.Run(DetectAll);
 
             if (_isInUpdaterMode)
             {
@@ -268,6 +296,7 @@ public partial class MainWindow : MetroWindow
 
     private void AddInspectionWarning(string product)
     {
+        _inspectionIncomplete = true;
         const string title = "Some checks failed. Open the log for details.";
         if (!_rows.Any(row => row.Product == product && row.Title == title))
         {
@@ -285,6 +314,8 @@ public partial class MainWindow : MetroWindow
 
     private void AddRepair(string product, string title, Action repair, IEnumerable<string>? paths = null)
     {
+        // Only configuration repairs are eligible. The legacy updater queue also deletes tasks.
+        _updaterRepairs.Add(repair);
         _rows.Add(new ScanRow(product, title, FindingKind.Critical, "Repair", () => Task.Run(repair), paths,
             $"Rewrite the affected {product} updater configuration? Corrupt settings may be replaced with defaults."));
     }
