@@ -29,7 +29,12 @@ public static class DriverPackageRules
     public static bool MatchesBoundName(string name, string originalName)
     {
         return !string.IsNullOrEmpty(name) &&
-            (name.Equals(originalName, StringComparison.OrdinalIgnoreCase) ||
-             Regex.IsMatch(name, @"\Aoem[0-9]+\.inf\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+            (name.Equals(originalName, StringComparison.OrdinalIgnoreCase) || IsPublishedName(name));
+    }
+
+    public static bool IsPublishedName(string name)
+    {
+        return name != null &&
+            Regex.IsMatch(name, @"\Aoem[0-9]+\.inf\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 }

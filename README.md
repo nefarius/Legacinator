@@ -52,7 +52,7 @@ and fails on high or critical NuGet advisories.
 
 ## Cleanup behavior
 
-Driver removal targets packages bound to detected devices. Unbound driver-store copies may remain.
+Driver removal targets packages bound to detected devices. Unused legacy packages have a separate, optional action.
 Check `Legacinator.log` if a device is skipped or a package is retained. When a parent process name contains
 `updater`, Legacinator skips the device refresh and release check and automatically applies queued updater
 repairs, then exits without offering driver removal. When replacing a corrupt ViGEmBus updater configuration,
@@ -66,6 +66,18 @@ Driver removal applies to matching components in that row. Review the confirmati
 Populated HidHide lists appear under **Optional maintenance**. They do not count as issues.
 Choose **Review** to copy paths or device IDs, select individual entries or clear the list. Rechecking preserves
 expanded lists and clears selections. If a list changes outside Legacinator, review the new entries before retrying.
+
+### Unused driver packages
+
+Legacinator checks for unbound v1 BthPS3 profile, filter and null PDO packages, v1 DsHidMini packages,
+and ViGEmBus or HidHide packages below the existing legacy thresholds. It requires a recognized Nefarius
+provider, class, INF name, version and matching driver file or catalog. Disconnected devices count as bindings.
+Packages with a registered matching driver service or class filter are skipped. Unrecognized packages are left alone.
+
+Under **Optional maintenance**, use **Details** to review a package, then **Remove package** to remove that
+one version. A staged package can be useful for rollback or a future device. Keep its installer if you might
+need it again. Legacinator rechecks eligibility after confirmation, requests removal without force and verifies
+the result. This action never runs in updater mode.
 
 ## Download
 

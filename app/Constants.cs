@@ -1,6 +1,8 @@
 ﻿using System;
 using System.Diagnostics.CodeAnalysis;
 
+using Legacinator.Core;
+
 namespace Legacinator;
 
 [SuppressMessage("ReSharper", "InconsistentNaming")]
@@ -14,7 +16,7 @@ public static class Constants
     public const string HidHideUpdaterConfigFileName = "HidHide_Updater.ini";
     public const string HidHideReleasesUri = @"https://github.com/nefarius/HidHide/releases/latest";
     public const string HidHideHardwareId = @"Root\HidHide";
-    public static readonly Version HidHideDriverVersionLatest = new("1.2.98.0");
+    public static readonly Version HidHideDriverVersionLatest = OrphanPackageRules.HidHideLatest;
 
     #endregion
 
@@ -29,7 +31,7 @@ public static class Constants
     public const string BthPS3LegacyFilterInfName = "BthPS3PSM_Filter.inf";
     public const string BthPS3ProfileDriverFileName = "BthPS3.sys";
     public const string BthPS3FilterDriverFileName = "BthPS3PSM.sys";
-    public static readonly Guid BthPS3NullPdoClassGuid = new("{409ED5DE-6FC0-4566-BDB6-4878D965D914}");
+    public static readonly Guid BthPS3NullPdoClassGuid = OrphanPackageRules.NullPdoClass;
     public const string BthPS3NullPdoInfName = "BthPS3_PDO_NULL_Device.inf";
     public const string BthPS3NullPdoCatalogName = "BthPS3_PDO_NULL_Device.cat";
 
@@ -62,7 +64,7 @@ public static class Constants
     public const string ViGemBusVersion1_16HardwareId = @"Nefarius\ViGEmBus\Gen1";
     public const string ViGEmBusHPForkHardwareId = @"SWC\HPIC0004_ViGEmBus";
     public const string ViGEmBusInfName = "ViGEmBus.inf";
-    public static readonly Version ViGEmBusVersionLatest = new("1.21.442.0");
+    public static readonly Version ViGEmBusVersionLatest = OrphanPackageRules.ViGEmBusLatest;
     public const string HPForkSolutionUri = @"https://github.com/nefarius/ViGEmBus/issues/99";
 
     #endregion
@@ -80,7 +82,7 @@ public static class Constants
     #region DsHidMini
 
     public static readonly Guid DsHidMiniDeviceInterfaceGuid = new("{399ED672-E0BD-4FB3-AB0C-4955B56FB86A}");
-    public static readonly Guid DsHidMiniDeviceClassGuid = new("{2B959C9D-A4ED-4464-809D-0F1118CF055D}");
+    public static readonly Guid DsHidMiniDeviceClassGuid = OrphanPackageRules.DsHidMiniClass;
     public const string DsHidMiniInfName = "dshidmini.inf";
     public const string DsHidMiniDriverFileName = "dshidmini.dll";
     public const string DsHidMiniUsbHardwareId = @"USB\VID_054C&PID_0268";
