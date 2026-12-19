@@ -1,15 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
-
-using Legacinator.Core;
+using System.Threading.Tasks;
 
 using IniParser;
 using IniParser.Exceptions;
 using IniParser.Model;
+
+using Legacinator.Core;
 
 using Microsoft.Win32;
 
@@ -28,16 +28,13 @@ public partial class MainWindow
         //
         // Look for old ViGEmBus (v1.14.x) virtual device
         // 
-        if (Devcon.FindInDeviceClassByHardwareId(DeviceClassIds.System,
-                Constants.ViGemBusVersion1_14HardwareId))
+        var legacy = FindBusInstances(Constants.ViGemBusVersion1_14HardwareId).ToArray();
+        if (legacy.Length > 0)
         {
-            ResultsPanel.Children.Add(CreateNewTile("Deprecated ViGEmBus (pre-Gen1) Driver found",
-                ViGEmBusPreGen1OnClicked));
+            AddDriver("ViGEmBus", "Deprecated pre-Gen1 driver", ViGEmBusPreGen1OnClicked, legacy);
         }
 
-        //
-        // Scan for ViGEmBus Gen1 and check version
-        // 
+        List<string> outdatedDevices = new();
         foreach (string instanceId in FindBusInstances(Constants.ViGemBusVersion1_16HardwareId))
         {
             try
@@ -45,15 +42,20 @@ public partial class MainWindow
                 PnPDevice bus = PnPDevice.GetDeviceByInstanceId(instanceId, DeviceLocationFlags.Phantom);
                 if (IsOutdatedGen1(bus, out Version driverVersion))
                 {
-                    ResultsPanel.Children.Add(CreateNewTile($"Outdated ViGEmBus (Gen1) Driver found (v{driverVersion})",
-                        ViGEmBusGen1OutdatedOnClicked));
-                    break;
+                    outdatedDevices.Add($"v{driverVersion}   {instanceId}");
                 }
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "Error during ViGEmBus Gen1 detection for {Instance}", instanceId);
+                AddInspectionWarning("ViGEmBus");
             }
+        }
+
+        if (outdatedDevices.Count > 0)
+        {
+            AddDriver("ViGEmBus", $"Outdated Gen1 driver · latest v{Constants.ViGEmBusVersionLatest}",
+                ViGEmBusGen1OutdatedOnClicked, outdatedDevices);
         }
 
         //
@@ -62,7 +64,7 @@ public partial class MainWindow
         if (Devcon.FindInDeviceClassByHardwareId(DeviceClassIds.System,
                 Constants.ViGEmBusHPForkHardwareId))
         {
-            ResultsPanel.Children.Add(CreateNewTile("HP Fork of ViGEmBus Driver found", HPForkViGEmBusOnClicked));
+            AddLink("ViGEmBus", "HP driver variant", "View guide", Constants.HPForkSolutionUri);
         }
 
         //
@@ -84,8 +86,8 @@ public partial class MainWindow
                 catch (ParsingException ex)
                 {
                     Log.Warning(ex, "Corrupt ViGEmBus updater file {Path}", path);
-                    ResultsPanel.Children.Add(CreateNewTile($"Repair corrupted {Path.GetFileName(path)}",
-                        () => RepairUpdater(() => RestoreViGEmBusConfig(path)), true));
+                    RegisterViGEmBusRepair($"Corrupt {Path.GetFileName(path)}",
+                        () => RestoreViGEmBusConfig(path), new[] { path });
                 }
             }
 
@@ -103,23 +105,27 @@ public partial class MainWindow
                     }
                 }
 
-                if (_isInUpdaterMode)
-                {
-                    QueueAction(FixConfigs);
-                }
-                else
-                {
-                    ResultsPanel.Children.Add(CreateNewTile("Outdated ViGEmBus Updater Configuration found",
-                        () => RepairUpdater(FixConfigs), true));
-                }
+                RegisterViGEmBusRepair("Outdated updater configuration", FixConfigs, outdated);
             }
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Error during ViGEmBus updater config file search");
+            AddInspectionWarning("ViGEmBus");
         }
 
         Log.Logger.Information("Done");
+    }
+
+    private void RegisterViGEmBusRepair(string title, Action repair, IEnumerable<string> paths)
+    {
+        if (_isInUpdaterMode)
+        {
+            QueueAction(repair);
+            return;
+        }
+
+        AddRepair("ViGEmBus", title, repair, paths);
     }
 
     private static IEnumerable<string> FindViGEmBusConfigs()
@@ -143,7 +149,9 @@ public partial class MainWindow
 
     private static bool NeedsViGEmBusUpdate(string path, out IniData data)
     {
-        data = new FileIniDataParser().ReadFile(path, new UTF8Encoding(false));
+        // Open separately so an inaccessible file cannot be mistaken for malformed INI data.
+        using StreamReader reader = new(path, new UTF8Encoding(false));
+        data = new FileIniDataParser().ReadData(reader);
         return !string.Equals(data["General"]["URL"], Constants.ViGEmBusUpdaterNewUrl, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -156,7 +164,10 @@ public partial class MainWindow
         }
         catch (ParsingException)
         {
-            // Only replace the specific file if it is still corrupt.
+            // Keep the original settings recoverable, including for unattended repairs.
+            string backup = $"{updaterIniFilePath}.{Guid.NewGuid():N}.bak";
+            File.Copy(updaterIniFilePath, backup);
+            Log.Information("Backed up corrupt ViGEmBus configuration to {Backup}", backup);
         }
 
         const string healthyIniContent = $$"""
@@ -182,11 +193,6 @@ public partial class MainWindow
         parser.WriteFile(updaterIniFilePath, data, new UTF8Encoding(false));
     }
 
-    private static void HPForkViGEmBusOnClicked()
-    {
-        Process.Start(Constants.HPForkSolutionUri);
-    }
-
     private static IEnumerable<string> FindBusInstances(string hardwareId)
     {
         HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
@@ -202,13 +208,13 @@ public partial class MainWindow
                 version, Constants.ViGEmBusVersionLatest);
     }
 
-    private async void ViGEmBusGen1OutdatedOnClicked()
+    private async Task ViGEmBusGen1OutdatedOnClicked()
     {
         await RemoveDevicesAsync(() => FindBusInstances(Constants.ViGemBusVersion1_16HardwareId),
             Constants.ViGEmBusInfName, "ViGEmBus.sys", device => IsOutdatedGen1(device, out _));
     }
 
-    private async void ViGEmBusPreGen1OnClicked()
+    private async Task ViGEmBusPreGen1OnClicked()
     {
         await RemoveDevicesAsync(() => FindBusInstances(Constants.ViGemBusVersion1_14HardwareId),
             Constants.ViGEmBusInfName, "ViGEmBus.sys",

@@ -62,6 +62,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\LICENSE" LogicalName="LICENSE" />
     <Resource Include="FodyWeavers.xml" />
     <None Remove="logo.ico" />
     <Resource Include="logo.ico" />

@@ -20,15 +20,16 @@ public partial class MainWindow
 
         List<Version> versions = new();
 
-        if (FindLegacyDsHidMiniInstances(versions).Count > 0)
+        var ids = FindLegacyDsHidMiniInstances(versions);
+        if (ids.Count > 0)
         {
-            ResultsPanel.Children.Add(CreateNewTile(LegacyDriverTitle("DsHidMini", versions), DsHidMiniLegacyOnClicked));
+            AddDriver("DsHidMini", "Legacy driver", DsHidMiniLegacyOnClicked, VersionedIds(ids, versions));
         }
 
         Log.Logger.Information("Done");
     }
 
-    private async void DsHidMiniLegacyOnClicked()
+    private async Task DsHidMiniLegacyOnClicked()
     {
         ProgressDialogController controller =
             await this.ShowProgressAsync("Please wait...", "Attempting driver removal");
@@ -36,37 +37,44 @@ public partial class MainWindow
         bool removed = false;
         bool cleanupFailed = false;
 
-        await Task.Run(() =>
+        try
         {
-            HashSet<string> infsToDelete = new(StringComparer.OrdinalIgnoreCase);
-            HashSet<string> infsWithFailedRemoval = new(StringComparer.OrdinalIgnoreCase);
-
-            foreach (string instanceId in FindLegacyDsHidMiniInstances(null))
+            await Task.Run(() =>
             {
-                try
-                {
-                    controller.SetMessage("Deleting device driver");
+                HashSet<string> infsToDelete = new(StringComparer.OrdinalIgnoreCase);
+                HashSet<string> infsWithFailedRemoval = new(StringComparer.OrdinalIgnoreCase);
 
-                    if (TryRemoveLegacyDevice(instanceId, Constants.DsHidMiniDriverFileName, Constants.DsHidMiniInfName,
-                            infsToDelete, infsWithFailedRemoval))
+                foreach (string instanceId in FindLegacyDsHidMiniInstances(null))
+                {
+                    try
                     {
-                        removed = true;
+                        controller.SetMessage("Deleting device driver");
+
+                        if (TryRemoveLegacyDevice(instanceId, Constants.DsHidMiniDriverFileName, Constants.DsHidMiniInfName,
+                                infsToDelete, infsWithFailedRemoval))
+                        {
+                            removed = true;
+                        }
+                        else
+                        {
+                            cleanupFailed = true;
+                        }
                     }
-                    else
+                    catch (Exception ex)
                     {
                         cleanupFailed = true;
+                        Log.Error(ex, "Failed to remove DsHidMini instance {Instance}", instanceId);
                     }
                 }
-                catch (Exception ex)
-                {
-                    cleanupFailed = true;
-                    Log.Error(ex, "Failed to remove DsHidMini instance {Instance}", instanceId);
-                }
-            }
 
-            cleanupFailed |= infsWithFailedRemoval.Count > 0;
-            cleanupFailed |= !DeleteBoundDriverPackages(infsToDelete, infsWithFailedRemoval);
-        });
+                cleanupFailed |= infsWithFailedRemoval.Count > 0;
+                cleanupFailed |= !DeleteBoundDriverPackages(infsToDelete, infsWithFailedRemoval);
+            });
+        }
+        finally
+        {
+            await controller.CloseAsync();
+        }
 
         if (removed)
         {
@@ -80,13 +88,9 @@ public partial class MainWindow
             await this.ShowMessageAsync("Cleanup failed",
                 "DsHidMini v1 components could not be removed, please check the log for details.");
         }
-
-        await controller.CloseAsync();
-
-        await Refresh();
     }
 
-    private static List<string> FindLegacyDsHidMiniInstances(List<Version> versions)
+    private List<string> FindLegacyDsHidMiniInstances(List<Version> versions)
     {
         HashSet<string> candidates = new(StringComparer.OrdinalIgnoreCase);
         int index = 0;
@@ -117,6 +121,7 @@ public partial class MainWindow
             catch (Exception ex)
             {
                 Log.Error(ex, "Failed to inspect DsHidMini instance {Instance}", instanceId);
+                if (versions != null) AddInspectionWarning("DsHidMini");
             }
         }
 
@@ -210,18 +215,11 @@ public partial class MainWindow
         }
     }
 
-    private static string LegacyDriverTitle(string product, IReadOnlyList<Version> versions)
+    private static IEnumerable<string> VersionedIds(IReadOnlyList<string> ids, IReadOnlyList<Version> versions)
     {
-        Version first = versions[0];
-
-        for (int index = 1; index < versions.Count; index++)
+        for (int i = 0; i < ids.Count; i++)
         {
-            if (versions[index] != first)
-            {
-                return $"Deprecated {product} (v1) Driver found";
-            }
+            yield return $"v{versions[i]}   {ids[i]}";
         }
-
-        return $"Deprecated {product} (v1) Driver found (v{first})";
     }
 }

@@ -1,6 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+
+using Legacinator.Core;
 
 using Nefarius.Utilities.DeviceManagement.PnP;
 
@@ -17,21 +20,20 @@ public partial class MainWindow
     {
         Log.Logger.Information("Running HidGuardian detection");
 
-        if (Devcon.FindInDeviceClassByHardwareId(DeviceClassIds.System, Constants.HidGuardianHardwareId))
+        HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
+        AddHardwareIdMatches(ids, DeviceClassIds.System, Constants.HidGuardianHardwareId, false);
+        bool filter = HasHidGuardianFilter();
+        if (filter || ids.Count > 0)
         {
-            ResultsPanel.Children.Add(CreateNewTile("HidGuardian is installed", HidGuardianOnClicked));
-        }
-
-        if (HasHidGuardianFilter())
-        {
-            ResultsPanel.Children.Add(CreateNewTile("Partial HidGuardian installation found", HidGuardianOnClicked,
-                true));
+            if (filter) ids.Add("HID class upper filter");
+            AddDriver("HidGuardian", filter ? "Legacy HID class filter" : "Legacy device driver",
+                HidGuardianOnClicked, ids, filter ? FindingKind.Critical : FindingKind.Warning);
         }
 
         Log.Logger.Information("Done");
     }
 
-    private async void HidGuardianOnClicked()
+    private async Task HidGuardianOnClicked()
     {
         await RemoveDevicesAsync(() =>
         {
