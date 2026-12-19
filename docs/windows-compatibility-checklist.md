@@ -59,6 +59,14 @@ For each row, record the row text, then test detection only, a manual action, an
 - Deny deletion of the BthPS3 updater task. Check the log and verify updater mode reports failure.
 - Run the release build with only the executable and its config in a clean directory. Confirm startup and detection work offline.
 
+## Unused packages
+
+- Stage BthPS3 null PDO v1 and v3 together with no device bound. Only v1 should appear, under optional maintenance. Check the original name, published name, version and repository path.
+- Cancel removal and recheck. Both packages must remain. Repeat with a disconnected device bound to v1 and confirm the action disappears.
+- Bind or replace a package between detection and confirmation. Confirm the stale action fails without uninstalling the new package or device.
+- Export the v1 package, confirm removal, and compare the published INF inventory and Bluetooth filter registration. Only the selected package should disappear. Recheck after cleanup and confirm the result stays absent.
+- Confirm updater-parent mode leaves staged packages alone.
+
 ## Failure and rollback
 
 - Force the phantom-device refresh to exceed its timeout once. Legacinator writes `SkipDeviceRefresh=true` to `Legacinator.ini`, exits with code `-1`, and skips that refresh on the next launch.

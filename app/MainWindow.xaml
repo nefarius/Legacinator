@@ -88,6 +88,10 @@
                                             <Setter Property="Text" Value="&#xE783;"/>
                                             <Setter Property="Foreground" Value="{DynamicResource ScanCritical}"/>
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Maintenance">
+                                            <Setter Property="Text" Value="&#xE7B8;"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource ScanAccent}"/>
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding IsList}" Value="True">
                                             <Setter Property="Text" Value="&#xECAA;"/>
                                             <Setter Property="Foreground" Value="{DynamicResource ScanAccent}"/>

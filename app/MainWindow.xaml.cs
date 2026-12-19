@@ -192,6 +192,7 @@ public partial class MainWindow : MetroWindow
                 DetectHidHide();
                 DetectBthPS3();
                 DetectDsHidMini();
+                if (!_isInUpdaterMode) DetectOrphanPackages();
             });
 
             if (_isInUpdaterMode)
