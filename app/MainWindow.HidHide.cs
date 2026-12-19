@@ -139,6 +139,7 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
+            _inspectionIncomplete = true;
             Log.Error(ex, "Unable to read HidHide {List}", title);
             _rows.Add(new ScanRow("HidHide", $"{title} could not be read", FindingKind.Critical,
                 "Reset list", () => Task.Run(() =>

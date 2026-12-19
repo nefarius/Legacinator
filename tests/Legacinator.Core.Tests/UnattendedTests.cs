@@ -38,11 +38,14 @@ public class UnattendedTests
         Assert.Equal(expected, Unattended.Run(LaunchMode.Scan, () => scan));
     }
 
-    [Fact]
-    public void IncompleteScanBlocksAllRepairs()
+    [Theory]
+    [InlineData(LaunchMode.Scan)]
+    [InlineData(LaunchMode.RepairUpdaters)]
+    public void IncompleteScanTakesPrecedenceOverIssuesAndBlocksRepairs(LaunchMode mode)
     {
-        var scan = new ScanSnapshot(Array.Empty<Finding>(), true, new Action[] { () => throw new InvalidOperationException() });
-        Assert.Equal(ScanExitCode.Failed, Unattended.Run(LaunchMode.RepairUpdaters, () => scan));
+        var unreadable = new Finding("HidHide", "Application list could not be read", FindingKind.Critical);
+        var scan = new ScanSnapshot(new[] { unreadable }, true, new Action[] { () => throw new InvalidOperationException() });
+        Assert.Equal(ScanExitCode.Failed, Unattended.Run(mode, () => scan));
     }
 
     [Theory]
