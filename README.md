@@ -55,38 +55,21 @@ and fails on high or critical NuGet advisories.
 Driver removal targets packages bound to detected devices. Unbound driver-store copies may remain.
 Check `Legacinator.log` if a device is skipped or a package is retained. When a parent process name contains
 `updater`, Legacinator skips the device refresh and release check and automatically applies queued updater
-repairs, then exits without offering driver removal. Launch Legacinator directly to use the removal tiles.
+repairs, then exits without offering driver removal. Launch Legacinator directly for interactive cleanup.
+
+## Reviewing results
+
+Use **Recheck** or **F5** to run another scan. Expand **Details** to inspect affected devices or configuration files.
+Driver removal applies to matching components in that row. Review the confirmation before proceeding.
+
+Populated HidHide lists appear under **Optional maintenance**. They do not count as issues.
+Choose **Review** to copy paths or device IDs, select individual entries or clear the list. Rechecking preserves
+expanded lists and clears selections. If a list changes outside Legacinator, review the new entries before retrying.
 
 ## Download
 
 👉 [Get the latest signed release from here](../../releases/latest). Use at your own risk. No support provided
 whatsoever.
-
-## Screenshots
-
-Screenshots might be outdated and not reflect the look and feel of the latest application version.
-
-<details>
-
-<summary>Usage examples</summary>
-
-If you run the tool on a machine with legacy components, the window will fill up with one or more tiles listing
-components found:
-
-![vmware_YnimgAtbM5.png](assets/vmware_YnimgAtbM5.png)
-
-Clicking them will either attempt an instant automatic fix or open a link to online articles on how to get rid of them
-in a safe and supported way. A few more detection examples:
-
-![vmware_arnOT51Aon.png](assets/vmware_arnOT51Aon.png)
-
-![vmware_mSCDY29F9z.png](assets/vmware_mSCDY29F9z.png)
-
-On a "clean" machine you simply get a success dialog:
-
-![explorer_IQFdg4ziCh.png](assets/explorer_IQFdg4ziCh.png)
-
-</details>
 
 ## Sources & 3rd party credits
 

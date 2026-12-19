@@ -8,13 +8,17 @@ Take the snapshot after installing the fixture and before launching Legacinator.
 
 - Launch the signed or locally built executable and confirm the elevation prompt appears.
 - Confirm the process targets .NET Framework 4.8 and does not require a separately installed modern .NET runtime.
-- Let the first scan finish. A clean machine shows the "All good" dialog and creates no fix tiles.
+- Let the first scan finish. A clean machine shows “No issues detected” inline. Populated HidHide lists appear separately as optional maintenance.
+- Expand a list, select an entry, and press F5. Check that the timestamp changes, the list stays open, and selection clears. Repeat with Recheck. Rapid presses must not start overlapping scans.
+- Check keyboard navigation, long paths, scrolling, and the minimum window size at 100%, 150% and 200% scaling. Verify Open log and About.
+- Cancel each destructive action. Confirm that settings and drivers are unchanged. In a snapshot, remove one selected HidHide entry, then clear the other list. Verify the untouched entries after each operation.
+- Change a list externally after expanding it. Confirm the stale selection is rejected and the displayed entries refresh.
 - Repeat with the network disconnected. The scan still completes, and a failed update check does not report that an update is available.
 - Run once from a normal parent process and once from a parent whose process name contains `updater`.
 
 ## Current-driver negatives
 
-These installs must not produce a removal tile or change the driver:
+These installs must not produce a removal action or change the driver:
 
 - Current ViGEmBus
 - Current HidHide
@@ -23,13 +27,13 @@ These installs must not produce a removal tile or change the driver:
 
 ## Legacy fixtures
 
-For each row, record the tile text, then test detection only, a manual tile click, and updater-parent mode where a fix is queued.
+For each row, record the row text, then test detection only, a manual action, and updater-parent mode where a fix is queued.
 
 | Fixture | Expected result |
 | --- | --- |
 | ScpToolkit DS3, DS4, Bluetooth, and virtual bus leftovers | Each supported remnant is detected. Removal stays inside the known ScpToolkit INF set. |
 | HidGuardian class filter and root device | The class filter and root device are detected and can be removed. |
-| ViGEmBus pre-Gen1 | The deprecated driver tile appears and removal completes. |
+| ViGEmBus pre-Gen1 | The deprecated driver row appears and removal completes. |
 | Outdated ViGEmBus Gen1 | The version is shown and only that outdated Gen1 driver is removed. |
 | HP ViGEmBus fork | Detection offers the mitigation link and does not remove the device. |
 | Outdated HidHide, stale updater INI, and populated HidHide lists | Driver, updater, and configuration-wipe results are separate and affect only HidHide. |

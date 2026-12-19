@@ -5,20 +5,26 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 
 using IniParser;
 using IniParser.Exceptions;
 using IniParser.Model;
 
+using Legacinator.Core;
+
 using MahApps.Metro.Controls;
 using MahApps.Metro.Controls.Dialogs;
-using MahApps.Metro.IconPacks;
 
 using Nefarius.Utilities.DeviceManagement.PnP;
 
 using Serilog;
+
 #if !DEBUG
 using Legacinator.Util.Web;
 #endif
@@ -46,6 +52,7 @@ public partial class MainWindow : MetroWindow
     public MainWindow()
     {
         InitializeComponent();
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height - 32);
 
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Debug()
@@ -81,165 +88,256 @@ public partial class MainWindow : MetroWindow
         }
     }
 
+    private readonly List<ScanRow> _rows = new();
+    private bool _busy;
+
     private async void MainWindow_OnLoaded(object sender, RoutedEventArgs e)
     {
-#if !DEBUG
-        if (!_isInUpdaterMode && await Updater.IsUpdateAvailableAsync())
+        Loaded -= MainWindow_OnLoaded;
+        VersionLabel.Text = "v" + FileVersionInfo.GetVersionInfo(
+            Assembly.GetExecutingAssembly().Location).FileVersion;
+        await RunExclusiveAsync(async () =>
         {
-            await this.ShowMessageAsync("Update available",
-                "A newer version of the Legacinator is available, I'll now take you to the download site!");
-            Process.Start(Constants.LegacinatorReleasesUri);
-        }
+#if !DEBUG
+            if (!_isInUpdaterMode && await Updater.IsUpdateAvailableAsync())
+            {
+                await this.ShowMessageAsync("Update available", "A newer version is available on GitHub.");
+                OpenExternal(Constants.LegacinatorReleasesUri);
+            }
 #endif
-
-        Log.Logger.Information("Starting complete scan");
-
-        await Refresh();
+            await Refresh();
+        });
     }
 
-    /// <summary>
-    ///     Runs all detection routines.
-    /// </summary>
+    private async Task RunExclusiveAsync(Func<Task> work)
+    {
+        if (_busy) return;
+
+        _busy = true;
+        Recheck.IsEnabled = Results.IsEnabled = false;
+        try
+        {
+            await work();
+        }
+        finally
+        {
+            _busy = false;
+            Recheck.IsEnabled = Results.IsEnabled = true;
+        }
+    }
+
+    private async void RecheckClicked(object sender, RoutedEventArgs e) => await RunExclusiveAsync(Refresh);
+
+    private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.F5 || IsAnyDialogOpen) return;
+        e.Handled = true;
+        if (!e.IsRepeat) await RunExclusiveAsync(Refresh);
+    }
+
+    private void ShowStatus(string title, string detail, string icon, string color)
+    {
+        Summary.Text = title;
+        Subtitle.Text = detail;
+        StatusGlyph.Text = icon;
+        StatusGlyph.Foreground = (Brush)new BrushConverter().ConvertFromString(color)!;
+    }
+
     private async Task Refresh()
     {
-        ProgressDialogController controller =
-            await this.ShowProgressAsync("Please wait...", "Running detection, this might take a moment");
-
-        Log.Logger.Information("Starting refresh of all component detection");
-
+        var expanded = _rows.Where(r => r.IsExpanded).Select(r => (r.Product, r.Title)).ToList();
+        _rows.Clear();
         _actionsToRun.Clear();
-        ResultsPanel.Children.Clear();
-
+        ScanProgress.Visibility = Visibility.Visible;
+        ShowStatus("Scanning…", "Checking devices and driver configurations", "\uE895", "#B6A2FF");
+        bool timedOut = false;
         try
         {
             Task refreshTask = Task.Run(() =>
             {
-                if (_skipDeviceRefresh)
-                {
-                    return;
-                }
-
-                Log.Logger.Information("Refreshing phantom devices");
-
-                Devcon.RefreshPhantom();
-
-                Log.Logger.Information("Phantom device refreshing done");
+                if (!_skipDeviceRefresh) Devcon.RefreshPhantom();
             });
-
             if (await Task.WhenAny(refreshTask, Task.Delay(RefreshTimeout)) != refreshTask)
             {
-                throw new OperationCanceledException();
+                timedOut = true;
+                throw new TimeoutException();
             }
 
             await refreshTask;
-
-            DetectHidGuardian();
-
-            DetectScpComponents();
-
-            DetectViGEmBus();
-
-            DetectHidHide();
-
-            DetectBthPS3();
-
-            DetectDsHidMini();
-
-            if (!_isInUpdaterMode && ResultsPanel.Children.Count == 0)
+            await Task.Run(() =>
             {
-                await this.ShowMessageAsync("All good",
-                    "Congratulations, seems like this system is free of any known problematic legacy drivers!");
-            }
+                DetectHidGuardian();
+                DetectScpComponents();
+                DetectViGEmBus();
+                DetectHidHide();
+                DetectBthPS3();
+                DetectDsHidMini();
+            });
 
-            Log.Logger.Information("Finished refresh of all component detection, found {Count} issues",
-                ResultsPanel.Children.Count);
-
-            // bail out here to show normal GUI
-            if (!_isInUpdaterMode)
+            if (_isInUpdaterMode)
             {
-                await controller.CloseAsync();
-                return;
-            }
-
-            // nothing to do
-            if (!_actionsToRun.Any())
-            {
+                foreach (Action fix in _actionsToRun) fix();
+                if (_actionsToRun.Count > 0)
+                {
+                    await this.ShowMessageAsync("Update finished", "Updater repairs completed successfully.");
+                }
                 Application.Current.Shutdown(0);
                 return;
             }
 
+            foreach (ScanRow row in _rows)
+            {
+                row.IsExpanded = expanded.Contains((row.Product, row.Title));
+            }
+
+            Issues.ItemsSource = Finding.Group(_rows, false).ToList();
+            Maintenance.ItemsSource = Finding.Group(_rows, true).ToList();
+            int optional = _rows.Count(r => r.Kind == FindingKind.Maintenance);
+            int issues = _rows.Count - optional;
+            IssueSection.Visibility = issues > 0 ? Visibility.Visible : Visibility.Collapsed;
+            MaintenanceSection.Visibility = optional > 0 ? Visibility.Visible : Visibility.Collapsed;
+            string detail = optional == 0 ? "No optional maintenance available" :
+                optional == 1 ? "1 optional maintenance action" : $"{optional} optional maintenance actions";
+            ShowStatus(issues == 0 ? "No issues detected" : issues == 1 ? "1 issue detected" : $"{issues} issues detected",
+                detail, issues == 0 ? "\uE73E" : "\uE7BA", issues == 0 ? "#65DEB1" : "#FFC173");
+            LastChecked.Text = $"Last checked at {DateTime.Now:T}";
+            Log.Information("Scan complete: {Issues} issues, {Optional} maintenance actions", issues, optional);
+        }
+        catch (TimeoutException) when (timedOut)
+        {
+            await this.ShowMessageAsync("Device refresh timed out",
+                "Restart Windows before trying again. Device refresh will be skipped on the next launch.");
+            FileIniDataParser parser = new();
+            IniData config = new() { ["Detection"] = { ["SkipDeviceRefresh"] = true.ToString() } };
             try
             {
-                controller.SetMessage("Running fixes for detected problems");
-
-                foreach (Action fix in _actionsToRun)
-                {
-                    fix.Invoke();
-                }
-
-                await controller.CloseAsync();
-
-                await this.ShowMessageAsync("Update finished",
-                    "Everything finished successfully. This app will close once you clicked 'OK'."
-                );
-
-                Application.Current.Shutdown(0);
+                parser.WriteFile(ConfigFileName, config);
             }
             catch (Exception ex)
             {
-                Log.Logger.Fatal(ex, "One or more fixes failed to apply");
-
-                await controller.CloseAsync();
-
-                await this.ShowMessageAsync("Unexpected error",
-                    "One or more operations failed, please try again or contact support. Sorry!"
-                );
-
-                Application.Current.Shutdown(-2);
+                Log.Error(ex, "Unable to save device refresh preference");
             }
-        }
-        catch (OperationCanceledException)
-        {
-            await controller.CloseAsync();
-
-            await this.ShowMessageAsync("Device refresh failed",
-                "Device refresh didn't finish successfully, please reboot your PC as soon as possible. " +
-                "If it hangs on reboot, use the reset button or hold the power button for a couple seconds. " +
-                "Next time you run Legacinator, device refresh will be skipped to avoid this problem. Sorry!"
-            );
-
-            FileIniDataParser parser = new();
-            IniData? config = new() { ["Detection"] = { ["SkipDeviceRefresh"] = true.ToString() } };
-
-            parser.WriteFile(ConfigFileName, config);
-
             Application.Current.Shutdown(-1);
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Device scan failed");
-            ResultsPanel.Children.Clear();
+            Log.Error(ex, "Scan or updater repair failed");
+            _rows.Clear();
             _actionsToRun.Clear();
-            await controller.CloseAsync();
-            await this.ShowMessageAsync("Scan incomplete",
-                "Legacinator could not finish scanning. Check Legacinator.log for details.");
-            Application.Current.Shutdown(-2);
+            IssueSection.Visibility = MaintenanceSection.Visibility = Visibility.Collapsed;
+            LastChecked.Text = "Last scan failed";
+            ShowStatus("Scan incomplete", "Open the log for details, then try Recheck.", "\uE783", "#FF909B");
+            if (_isInUpdaterMode)
+            {
+                await this.ShowMessageAsync("Update failed", "Check Legacinator.log for details.");
+                Application.Current.Shutdown(-2);
+            }
+        }
+        finally
+        {
+            ScanProgress.Visibility = Visibility.Collapsed;
         }
     }
 
-    private async void RepairUpdater(Action repair)
+    private void AddInspectionWarning(string product)
     {
-        try
+        const string title = "Some checks failed. Open the log for details.";
+        if (!_rows.Any(row => row.Product == product && row.Title == title))
         {
-            repair();
+            _rows.Add(new ScanRow(product, title, FindingKind.Warning, null, null));
         }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to repair updater configuration");
-            await this.ShowMessageAsync("Repair failed", "Check Legacinator.log for details.");
-        }
+    }
 
-        await Refresh();
+    private void AddDriver(string product, string title, Func<Task> run, IEnumerable<string> details,
+        FindingKind kind = FindingKind.Warning)
+    {
+        _rows.Add(new ScanRow(product, title, kind, "Remove", run, details,
+            $"Remove the matching {product} components and their bound driver packages? " +
+            "Devices may stop working until you install a replacement driver or restart Windows."));
+    }
+
+    private void AddRepair(string product, string title, Action repair, IEnumerable<string>? paths = null)
+    {
+        _rows.Add(new ScanRow(product, title, FindingKind.Critical, "Repair", () => Task.Run(repair), paths,
+            $"Rewrite the affected {product} updater configuration? Corrupt settings may be replaced with defaults."));
+    }
+
+    private void AddLink(string product, string title, string label, string url)
+    {
+        _rows.Add(new ScanRow(product, title, FindingKind.Warning, label, () =>
+        {
+            Process.Start(url);
+            return Task.CompletedTask;
+        }));
+    }
+
+    private void SelectAll(object sender, RoutedEventArgs e)
+    {
+        var row = (ScanRow)((Button)sender).DataContext;
+        bool select = !row.Entries.All(entry => entry.Checked);
+        row.SetSelection(select);
+    }
+
+    private async void Act(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        var row = (ScanRow)button.DataContext;
+        await RunExclusiveAsync(async () =>
+        {
+            string? prompt = row.Confirmation;
+            Func<Task> execute = row.Run;
+            string label = row.Button;
+            if (row.IsList)
+            {
+                bool all = button.Tag as string == "All";
+                string[] entries = all ? row.Values.ToArray() : row.Selected;
+                if (entries.Length == 0) return;
+                label = all ? "Clear all" : "Remove selected";
+                prompt = $"Remove {entries.Length} of {row.Values.Count} entries from the HidHide list? " +
+                    "This changes which applications can see devices. This cannot be undone.";
+                execute = () => row.Remove(entries);
+            }
+
+            if (prompt != null)
+            {
+                var choice = await this.ShowMessageAsync($"{row.Product} · {row.Title}", prompt,
+                    MessageDialogStyle.AffirmativeAndNegative, new MetroDialogSettings
+                    {
+                        AffirmativeButtonText = label, NegativeButtonText = "Cancel",
+                        DefaultButtonFocus = MessageDialogResult.Negative
+                    });
+                if (choice != MessageDialogResult.Affirmative) return;
+            }
+
+            try
+            {
+                await execute();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Action failed for {Product} {Title}", row.Product, row.Title);
+                await this.ShowMessageAsync("Action incomplete", ex.Message + " Check Legacinator.log for details.");
+            }
+            if (prompt != null) await Refresh();
+        });
+    }
+
+    private void OpenLog(object sender, RoutedEventArgs e)
+    {
+        OpenExternal(Path.Combine(Environment.SystemDirectory, "notepad.exe"),
+            "\"" + Path.GetFullPath("Legacinator.log") + "\"");
+    }
+
+    private void About(object sender, RoutedEventArgs e)
+    {
+        using StreamReader reader = new(Assembly.GetExecutingAssembly().GetManifestResourceStream("LICENSE")!);
+        new Window
+        {
+            Owner = this, Title = "About Legacinator", Width = 560, Height = 470,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new TextBox { Text = reader.ReadToEnd(), IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(18) }
+        }.ShowDialog();
     }
 
     private void QueueAction(Action fix)
@@ -254,13 +352,19 @@ public partial class MainWindow : MetroWindow
 
     private void OpenGitHub(object sender, RoutedEventArgs e)
     {
-        Process.Start(Constants.LegacinatorRepositoryUri);
+        OpenExternal(Constants.LegacinatorRepositoryUri);
     }
 
-    private static CustomResultTile CreateNewTile(string title, Action onClicked, bool isCritical = false)
+    private static void OpenExternal(string path, string arguments = "")
     {
-        return new CustomResultTile(title, onClicked, isCritical
-            ? PackIconForkAwesomeKind.Bomb
-            : PackIconForkAwesomeKind.Info);
+        try
+        {
+            Process.Start(path, arguments);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Unable to open {Path}", path);
+            MessageBox.Show(ex.Message, "Unable to open", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 }

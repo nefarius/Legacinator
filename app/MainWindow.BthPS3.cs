@@ -4,21 +4,23 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
-
-using Legacinator.Core;
+using System.Threading.Tasks;
 
 using IniParser;
 using IniParser.Exceptions;
 using IniParser.Model;
 
+using Legacinator.Core;
+
 using MahApps.Metro.Controls.Dialogs;
 
 using Microsoft.Win32;
-using Microsoft.Win32.TaskScheduler;
 
 using Nefarius.Utilities.DeviceManagement.PnP;
 
 using Serilog;
+
+using TaskService = Microsoft.Win32.TaskScheduler.TaskService;
 
 namespace Legacinator;
 
@@ -60,8 +62,7 @@ public partial class MainWindow
                         {
                             if (!_isInUpdaterMode)
                             {
-                                ResultsPanel.Children.Add(CreateNewTile("Outdated BthPS3 Updater Configuration found",
-                                    BthPS3UpdaterOutdatedOnClicked, true));
+                                AddBthUpdater("Outdated updater configuration");
                             }
 
                             QueueAction(FixBthPS3UpdaterOutdated);
@@ -74,45 +75,39 @@ public partial class MainWindow
         {
             Log.Warning("BthPS3 updater config file corrupt");
 
-            ResultsPanel.Children.Add(CreateNewTile("Corrupted BthPS3 Updater Configuration found",
-                BthPS3UpdaterOutdatedOnClicked, true));
+            AddBthUpdater("Corrupted updater configuration");
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Error during BthPS3 updater config file search");
+            AddInspectionWarning("BthPS3");
         }
 
         Log.Logger.Information("Done");
     }
 
-    private async void BthPS3UpdaterOutdatedOnClicked()
+    private void AddBthUpdater(string title)
+    {
+        _rows.Add(new ScanRow("BthPS3", title, FindingKind.Critical, "Remove updater", BthPS3UpdaterOutdatedOnClicked,
+            confirmation: "Delete the legacy BthPS3 scheduled task and updater configuration?"));
+    }
+
+    private async Task BthPS3UpdaterOutdatedOnClicked()
     {
         ProgressDialogController controller =
             await this.ShowProgressAsync("Please wait...", "Deleting automatic updater");
 
         try
         {
-            FixBthPS3UpdaterOutdated();
+            await Task.Run(FixBthPS3UpdaterOutdated);
         }
-        catch (Exception ex)
+        finally
         {
-            Log.Error(ex, "BthPS3 updater cleanup failed");
             await controller.CloseAsync();
-            await this.ShowMessageAsync("Cleanup incomplete", "Check Legacinator.log for details.");
-            await Refresh();
-            return;
         }
 
-        controller.SetMessage("Showing update notification");
-
-        await this.ShowMessageAsync("Download update",
-            "I will now take you to the latest setup, simply download it and follow the steps to be up to date!");
-
+        await this.ShowMessageAsync("Updater removed", "The latest BthPS3 installer will open in your browser.");
         Process.Start(Constants.BthPS3LatestReleaseUri);
-
-        await controller.CloseAsync();
-
-        await Refresh();
     }
 
     [SuppressMessage("ReSharper", "InconsistentNaming")]
@@ -161,25 +156,24 @@ public partial class MainWindow
     private void DetectLegacyBthPS3()
     {
         List<Version> versions = new();
-        bool profileFound = FindLegacyBthPS3Instances(DeviceClassIds.Bluetooth, Constants.BthPS3ProfileHardwareId,
-            true, Constants.BthPS3ProfileServiceName, versions).Count > 0;
-        bool filterDeviceFound = FindLegacyBthPS3Instances(DeviceClassIds.System, Constants.BthPS3FilterHardwareId,
-            false, Constants.BthPS3FilterServiceName, versions).Count > 0;
-        bool filterServiceFound = IsLegacyBthPS3FilterService(out Version serviceVersion);
-        bool nullPdoFound = FindLegacyBthPS3NullPdoInstances(versions).Count > 0;
-
-        if (filterServiceFound)
+        var ids = FindLegacyBthPS3Instances(DeviceClassIds.Bluetooth, Constants.BthPS3ProfileHardwareId,
+            true, Constants.BthPS3ProfileServiceName, versions);
+        ids.AddRange(FindLegacyBthPS3Instances(DeviceClassIds.System, Constants.BthPS3FilterHardwareId,
+            false, Constants.BthPS3FilterServiceName, versions));
+        ids.AddRange(FindLegacyBthPS3NullPdoInstances(versions));
+        if (IsLegacyBthPS3FilterService(out Version serviceVersion))
         {
+            ids.Add(Constants.BthPS3FilterServiceName + " service");
             versions.Add(serviceVersion);
         }
 
-        if (profileFound || filterDeviceFound || filterServiceFound || nullPdoFound)
+        if (ids.Count > 0)
         {
-            ResultsPanel.Children.Add(CreateNewTile(LegacyDriverTitle("BthPS3", versions), BthPS3LegacyOnClicked));
+            AddDriver("BthPS3", "Legacy Bluetooth drivers and filters", BthPS3LegacyOnClicked, VersionedIds(ids, versions));
         }
     }
 
-    private async void BthPS3LegacyOnClicked()
+    private async Task BthPS3LegacyOnClicked()
     {
         ProgressDialogController controller =
             await this.ShowProgressAsync("Please wait...", "Attempting driver removal");
@@ -187,89 +181,96 @@ public partial class MainWindow
         bool removed = false;
         bool cleanupFailed = false;
 
-        await System.Threading.Tasks.Task.Run(() =>
+        try
         {
-            bool legacyFilterDevice = FindLegacyBthPS3Instances(DeviceClassIds.System,
-                Constants.BthPS3FilterHardwareId, false, Constants.BthPS3FilterServiceName, null).Count > 0;
-            bool legacyFilterService = IsLegacyBthPS3FilterService(out _);
-
-            if (legacyFilterDevice || legacyFilterService)
+            await Task.Run(() =>
             {
-                try
+                bool legacyFilterDevice = FindLegacyBthPS3Instances(DeviceClassIds.System,
+                    Constants.BthPS3FilterHardwareId, false, Constants.BthPS3FilterServiceName, null).Count > 0;
+                bool legacyFilterService = IsLegacyBthPS3FilterService(out _);
+
+                if (legacyFilterDevice || legacyFilterService)
                 {
-                    controller.SetMessage("Removing Bluetooth class filter");
-                    Log.Information("Removing {Service} from the Bluetooth class lower filters",
-                        Constants.BthPS3FilterServiceName);
-                    DeviceClassFilters.RemoveLower(DeviceClassIds.Bluetooth, Constants.BthPS3FilterServiceName);
-                    removed = true;
-                }
-                catch (Exception ex)
-                {
-                    cleanupFailed = true;
-                    Log.Error(ex, "Failed to remove the BthPS3PSM class filter");
-                }
-            }
-
-            removed |= RemoveLegacyBthPS3Devices(controller, DeviceClassIds.System, Constants.BthPS3FilterHardwareId,
-                false, Constants.BthPS3FilterServiceName, Constants.BthPS3FilterDriverFileName,
-                Constants.BthPS3FilterInfName, ref cleanupFailed);
-            removed |= RemoveLegacyBthPS3Devices(controller, DeviceClassIds.Bluetooth,
-                Constants.BthPS3ProfileHardwareId, true, Constants.BthPS3ProfileServiceName,
-                Constants.BthPS3ProfileDriverFileName, Constants.BthPS3ProfileInfName, ref cleanupFailed);
-
-            HashSet<string> nullPdoInfs = new(StringComparer.OrdinalIgnoreCase);
-            HashSet<string> nullPdoInfsWithFailedRemoval = new(StringComparer.OrdinalIgnoreCase);
-
-            foreach (string instanceId in FindLegacyBthPS3NullPdoInstances(null))
-            {
-                try
-                {
-                    controller.SetMessage("Deleting device driver");
-
-                    if (TryRemoveLegacyDevice(instanceId, Constants.BthPS3NullPdoCatalogName,
-                            Constants.BthPS3NullPdoInfName, nullPdoInfs, nullPdoInfsWithFailedRemoval))
+                    try
                     {
+                        controller.SetMessage("Removing Bluetooth class filter");
+                        Log.Information("Removing {Service} from the Bluetooth class lower filters",
+                            Constants.BthPS3FilterServiceName);
+                        DeviceClassFilters.RemoveLower(DeviceClassIds.Bluetooth, Constants.BthPS3FilterServiceName);
                         removed = true;
                     }
-                    else
+                    catch (Exception ex)
                     {
                         cleanupFailed = true;
+                        Log.Error(ex, "Failed to remove the BthPS3PSM class filter");
                     }
                 }
-                catch (Exception ex)
-                {
-                    cleanupFailed = true;
-                    Log.Error(ex, "Failed to remove BthPS3 null PDO {Instance}", instanceId);
-                }
-            }
 
-            cleanupFailed |= nullPdoInfsWithFailedRemoval.Count > 0;
-            cleanupFailed |= !DeleteBoundDriverPackages(nullPdoInfs, nullPdoInfsWithFailedRemoval);
+                removed |= RemoveLegacyBthPS3Devices(controller, DeviceClassIds.System, Constants.BthPS3FilterHardwareId,
+                    false, Constants.BthPS3FilterServiceName, Constants.BthPS3FilterDriverFileName,
+                    Constants.BthPS3FilterInfName, ref cleanupFailed);
+                removed |= RemoveLegacyBthPS3Devices(controller, DeviceClassIds.Bluetooth,
+                    Constants.BthPS3ProfileHardwareId, true, Constants.BthPS3ProfileServiceName,
+                    Constants.BthPS3ProfileDriverFileName, Constants.BthPS3ProfileInfName, ref cleanupFailed);
 
-            if (IsLegacyBthPS3FilterService(out _))
-            {
-                try
+                HashSet<string> nullPdoInfs = new(StringComparer.OrdinalIgnoreCase);
+                HashSet<string> nullPdoInfsWithFailedRemoval = new(StringComparer.OrdinalIgnoreCase);
+
+                foreach (string instanceId in FindLegacyBthPS3NullPdoInstances(null))
                 {
-                    controller.SetMessage("Deleting legacy filter service");
-                    Log.Information(
-                        "Deleting manually installed {Service}; pre-v1.3 setups used {Inf} without a filter devnode",
-                        Constants.BthPS3FilterServiceName, Constants.BthPS3LegacyFilterInfName);
-                    if (LegacyDriver.DeleteService(Constants.BthPS3FilterServiceName))
+                    try
                     {
-                        removed = true;
+                        controller.SetMessage("Deleting device driver");
+
+                        if (TryRemoveLegacyDevice(instanceId, Constants.BthPS3NullPdoCatalogName,
+                                Constants.BthPS3NullPdoInfName, nullPdoInfs, nullPdoInfsWithFailedRemoval))
+                        {
+                            removed = true;
+                        }
+                        else
+                        {
+                            cleanupFailed = true;
+                        }
                     }
-                    else
+                    catch (Exception ex)
                     {
                         cleanupFailed = true;
+                        Log.Error(ex, "Failed to remove BthPS3 null PDO {Instance}", instanceId);
                     }
                 }
-                catch (Exception ex)
+
+                cleanupFailed |= nullPdoInfsWithFailedRemoval.Count > 0;
+                cleanupFailed |= !DeleteBoundDriverPackages(nullPdoInfs, nullPdoInfsWithFailedRemoval);
+
+                if (IsLegacyBthPS3FilterService(out _))
                 {
-                    cleanupFailed = true;
-                    Log.Error(ex, "Failed to delete the BthPS3PSM service");
+                    try
+                    {
+                        controller.SetMessage("Deleting legacy filter service");
+                        Log.Information(
+                            "Deleting manually installed {Service}; pre-v1.3 setups used {Inf} without a filter devnode",
+                            Constants.BthPS3FilterServiceName, Constants.BthPS3LegacyFilterInfName);
+                        if (LegacyDriver.DeleteService(Constants.BthPS3FilterServiceName))
+                        {
+                            removed = true;
+                        }
+                        else
+                        {
+                            cleanupFailed = true;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        cleanupFailed = true;
+                        Log.Error(ex, "Failed to delete the BthPS3PSM service");
+                    }
                 }
-            }
-        });
+            });
+        }
+        finally
+        {
+            await controller.CloseAsync();
+        }
 
         if (removed)
         {
@@ -283,13 +284,9 @@ public partial class MainWindow
             await this.ShowMessageAsync("Cleanup failed",
                 "BthPS3 v1 components could not be removed, please check the log for details.");
         }
-
-        await controller.CloseAsync();
-
-        await Refresh();
     }
 
-    private static bool RemoveLegacyBthPS3Devices(ProgressDialogController controller, Guid classGuid,
+    private bool RemoveLegacyBthPS3Devices(ProgressDialogController controller, Guid classGuid,
         string hardwareId, bool allowPartial, string serviceName, string driverFileName, string packageName,
         ref bool cleanupFailed)
     {
@@ -326,7 +323,7 @@ public partial class MainWindow
         return removed;
     }
 
-    private static List<string> FindLegacyBthPS3Instances(Guid classGuid, string hardwareId, bool allowPartial,
+    private List<string> FindLegacyBthPS3Instances(Guid classGuid, string hardwareId, bool allowPartial,
         string serviceName, List<Version> versions)
     {
         List<string> legacyInstances = new();
@@ -350,6 +347,7 @@ public partial class MainWindow
             catch (Exception ex)
             {
                 Log.Error(ex, "Failed to inspect BthPS3 instance {Instance}", instanceId);
+                if (versions != null) AddInspectionWarning("BthPS3");
             }
         }
 
@@ -412,7 +410,7 @@ public partial class MainWindow
         return true;
     }
 
-    private static List<string> FindLegacyBthPS3NullPdoInstances(List<Version> versions)
+    private List<string> FindLegacyBthPS3NullPdoInstances(List<Version> versions)
     {
         HashSet<string> candidates = new(StringComparer.OrdinalIgnoreCase);
 
@@ -436,6 +434,7 @@ public partial class MainWindow
             catch (Exception ex)
             {
                 Log.Error(ex, "Failed to inspect BthPS3 null PDO {Instance}", instanceId);
+                if (versions != null) AddInspectionWarning("BthPS3");
             }
         }
 

@@ -92,8 +92,6 @@ public partial class MainWindow
         {
             await this.ShowMessageAsync("Reboot recommended", "Restart Windows to finish removing the class filter.");
         }
-
-        await Refresh();
     }
 
     private static bool TryRemoveLegacyDevice(string instanceId, string driverFileName, string packageName,

@@ -1,17 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
-
-using Legacinator.Core;
+using System.Threading.Tasks;
 
 using IniParser;
 using IniParser.Exceptions;
 using IniParser.Model;
 
-using MahApps.Metro.Controls.Dialogs;
+using Legacinator.Core;
 
 using Microsoft.Win32;
 
@@ -46,13 +44,14 @@ public partial class MainWindow
                 if (hardwareId.Equals(Constants.HidHideHardwareId, StringComparison.OrdinalIgnoreCase)
                     && DriverVersionRules.IsOlderThan(driverVersion, Constants.HidHideDriverVersionLatest))
                 {
-                    ResultsPanel.Children.Add(CreateNewTile($"Outdated HidHide Driver found (v{driverVersion})",
-                        HidHideOutdatedOnClicked));
+                    AddLink("HidHide", $"Outdated driver · installed v{driverVersion}", "Get update",
+                        Constants.HidHideReleasesUri);
                 }
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "Error during HidHide detection");
+                AddInspectionWarning("HidHide");
             }
         }
 
@@ -83,8 +82,8 @@ public partial class MainWindow
                         {
                             if (!_isInUpdaterMode)
                             {
-                                ResultsPanel.Children.Add(CreateNewTile("Outdated HidHide Updater Configuration found",
-                                    () => RepairUpdater(FixHidHideUpdaterUrlOutdated), true));
+                                AddRepair("HidHide", "Outdated updater configuration", FixHidHideUpdaterUrlOutdated,
+                                    new[] { updaterIniFilePath });
                             }
 
                             QueueAction(FixHidHideUpdaterUrlOutdated);
@@ -97,76 +96,69 @@ public partial class MainWindow
         {
             Log.Warning("HidHide updater config file corrupt");
 
-            ResultsPanel.Children.Add(CreateNewTile("Corrupted HidHide Updater Configuration found",
-                () => RepairUpdater(RestoreHidHideConfig), true));
+            AddRepair("HidHide", "Corrupt updater configuration", RestoreHidHideConfig);
         }
         catch (Exception ex)
         {
             Log.Error(ex, "Error during HidHide updater config file search");
+            AddInspectionWarning("HidHide");
         }
-
-        //
-        // Offer user the ability to wipe potentially faulty configuration
-        //
 
         HidHideControlService hh = new();
-
         if (hh.IsInstalled)
         {
-            try
-            {
-                if (hh.ApplicationPaths.Any())
-                {
-                    ResultsPanel.Children.Add(
-                        CreateNewTile("Clean/reset HidHide application list", HidHideCleanAppList));
-                }
-
-                if (hh.BlockedInstanceIds.Any())
-                {
-                    ResultsPanel.Children.Add(
-                        CreateNewTile("Clean/reset HidHide devices list", HidHideCleanDevicesList));
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "Fetching driver config failed, offering reset options to user");
-
-                ResultsPanel.Children.Add(CreateNewTile("Clean/reset HidHide application list", HidHideCleanAppList));
-                ResultsPanel.Children.Add(CreateNewTile("Clean/reset HidHide devices list", HidHideCleanDevicesList));
-            }
+            ReadHidHideList("Application list", () => hh.ApplicationPaths, hh.RemoveApplicationPath,
+                hh.ClearApplicationsList);
+            ReadHidHideList("Hidden devices", () => hh.BlockedInstanceIds, hh.RemoveBlockedInstanceId,
+                hh.ClearBlockedInstancesList);
         }
-
-        Log.Logger.Information("Done");
     }
 
-    private async void HidHideCleanDevicesList()
+    private void ReadHidHideList(string title, Func<IEnumerable<string>> read, Action<string> remove, Action clear)
     {
         try
         {
-            HidHideControlService hh = new();
-            hh.ClearBlockedInstancesList();
+            string[] values = read().ToArray();
+            if (values.Length == 0) return;
+
+            ScanRow row = new("HidHide", title, FindingKind.Maintenance, null, null, values);
+            row.Remove = selected => Task.Run(() =>
+            {
+                if (!row.CanRemove(read(), selected))
+                {
+                    throw new InvalidOperationException("The HidHide list changed. Review the refreshed entries.");
+                }
+
+                foreach (string item in selected) remove(item);
+                if (read().Intersect(selected, StringComparer.OrdinalIgnoreCase).Any())
+                {
+                    throw new InvalidOperationException("Some entries remain in the HidHide list.");
+                }
+            });
+            _rows.Add(row);
         }
         catch (Exception ex)
         {
-            Log.Error(ex, $"{nameof(HidHideCleanDevicesList)} failed");
-        }
+            Log.Error(ex, "Unable to read HidHide {List}", title);
+            _rows.Add(new ScanRow("HidHide", $"{title} could not be read", FindingKind.Critical,
+                "Reset list", () => Task.Run(() =>
+                {
+                    try
+                    {
+                        read().ToArray();
+                    }
+                    catch (Exception readError)
+                    {
+                        Log.Warning(readError, "Resetting unreadable HidHide {List}", title);
+                        clear();
+                        return;
+                    }
 
-        await Refresh();
-    }
-
-    private async void HidHideCleanAppList()
-    {
-        try
-        {
-            HidHideControlService hh = new();
-            hh.ClearApplicationsList();
+                    throw new InvalidOperationException("This list can now be read. Review it before removing entries.");
+                }),
+                confirmation: $"Clear the entire HidHide list ({title})? Its contents could not be read. " +
+                    "This also removes entries created by other applications."));
         }
-        catch (Exception ex)
-        {
-            Log.Error(ex, $"{nameof(HidHideCleanAppList)} failed");
-        }
-
-        await Refresh();
     }
 
     private static void RestoreHidHideConfig()
@@ -215,13 +207,5 @@ public partial class MainWindow
 
         data["General"]["URL"] = Constants.HidHideUpdaterNewUrl;
         parser.WriteFile(updaterIniFilePath, data, new UTF8Encoding(false));
-    }
-
-    private async void HidHideOutdatedOnClicked()
-    {
-        await this.ShowMessageAsync("Download update",
-            "I will now take you to the latest setup, simply download it and follow the steps to be up to date!");
-
-        Process.Start(Constants.HidHideReleasesUri);
     }
 }
