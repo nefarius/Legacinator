@@ -1,7 +1,7 @@
-﻿using System;
-using System.Linq;
-using System.Net;
+using System;
+using System.Net.Http;
 using System.Reflection;
+using System.Threading.Tasks;
 
 using Nefarius.Utilities.Assembly;
 
@@ -11,70 +11,39 @@ using Serilog;
 
 namespace Legacinator.Util.Web;
 
-/// <summary>
-///     Checks for updates via GitHub API.
-/// </summary>
-public static class Updater
+internal static class Updater
 {
-    /// <summary>
-    ///     Gets the control application version.
-    /// </summary>
-    private static Version AssemblyVersion => Assembly.GetEntryAssembly()!.GetFileVersion();
-    
-    /// <summary>
-    ///     Fetches the latest release.
-    /// </summary>
-    private static Uri LatestReleaseUrl =>
-        new("https://aiu.api.nefarius.systems/api/github/nefarius/Legacinator/updates?asJson=true&allowAny=true");
+    private const string LatestReleaseUrl =
+        "https://aiu.api.nefarius.systems/api/github/nefarius/Legacinator/updates?asJson=true&allowAny=true";
 
-    /// <summary>
-    ///     True if tag on latest GitHub release is newer than own assembly version, false otherwise.
-    /// </summary>
-    public static bool IsUpdateAvailable
+    public static async Task<bool> IsUpdateAvailableAsync()
     {
-        get
+        try
         {
-            try
-            {
-                // Query for releases/tags and store information
-                using WebClient client = new();
-                Log.Information("Checking for updates, preparing web request");
-
-                string ua = $"{typeof(MainWindow).Assembly.GetName().Name}/{AssemblyVersion}";
-
-                // Required or result is HTTP-403
-                client.Headers["User-Agent"] = ua;
-
-                // Get body
-                string response = client.DownloadString(LatestReleaseUrl);
-
-                // Get get latest release
-                Release latest = JsonConvert.DeserializeObject<Release>(response);
-
-                // No release found to compare to, bail out
-                if (latest == null)
-                {
-                    return false;
-                }
-
-                Log.Debug("Latest tag name: {Tag}", latest.TagName);
-
-                string tag = new(latest.TagName.Skip(1).ToArray());
-
-                // Expected format e.g. "v1.2.3" so strip first character
-                Version version = Version.Parse(tag);
-
-                bool isOutdated = version.CompareTo(AssemblyVersion) > 0;
-
-                return isOutdated;
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Updated check failed: {Exception}", ex);
-
-                // May happen on network issues, ignore
-                return false;
-            }
+            Version current = Assembly.GetEntryAssembly()!.GetFileVersion();
+            using HttpClient client = new() { Timeout = TimeSpan.FromSeconds(5) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd($"Legacinator/{current}");
+            string response = await client.GetStringAsync(LatestReleaseUrl).ConfigureAwait(false);
+            Release latest = JsonConvert.DeserializeObject<Release>(response);
+            return latest is { Draft: false, Prerelease: false } &&
+                Legacinator.Core.ReleaseRules.IsNewer(latest.TagName, current);
         }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Update check failed, continuing with local detection");
+            return false;
+        }
+    }
+
+    private sealed class Release
+    {
+        [JsonProperty("tag_name")]
+        public string TagName { get; set; }
+
+        [JsonProperty("draft")]
+        public bool Draft { get; set; }
+
+        [JsonProperty("prerelease")]
+        public bool Prerelease { get; set; }
     }
 }

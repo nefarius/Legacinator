@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 
 using Legacinator.Core;
 
@@ -12,11 +11,8 @@ using IniParser;
 using IniParser.Exceptions;
 using IniParser.Model;
 
-using MahApps.Metro.Controls.Dialogs;
-
 using Microsoft.Win32;
 
-using Nefarius.Utilities.DeviceManagement.Drivers;
 using Nefarius.Utilities.DeviceManagement.PnP;
 
 using Serilog;
@@ -42,25 +38,21 @@ public partial class MainWindow
         //
         // Scan for ViGEmBus Gen1 and check version
         // 
-        if (Devcon.FindByInterfaceGuid(Constants.ViGEmBusGen1InterfaceGuid, out _, out string instanceId, 0, false))
+        foreach (string instanceId in FindBusInstances(Constants.ViGemBusVersion1_16HardwareId))
         {
             try
             {
                 PnPDevice bus = PnPDevice.GetDeviceByInstanceId(instanceId, DeviceLocationFlags.Phantom);
-
-                string hardwareId = bus.GetProperty<string[]>(DevicePropertyKey.Device_HardwareIds).ToList().First();
-                Version driverVersion = new(bus.GetProperty<string>(DevicePropertyKey.Device_DriverVersion));
-
-                if (hardwareId.Equals(Constants.ViGemBusVersion1_16HardwareId, StringComparison.OrdinalIgnoreCase)
-                    && DriverVersionRules.IsOlderThan(driverVersion, Constants.ViGEmBusVersionLatest))
+                if (IsOutdatedGen1(bus, out Version driverVersion))
                 {
                     ResultsPanel.Children.Add(CreateNewTile($"Outdated ViGEmBus (Gen1) Driver found (v{driverVersion})",
                         ViGEmBusGen1OutdatedOnClicked));
+                    break;
                 }
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "Error during ViGEmBus Gen1 detection");
+                Log.Error(ex, "Error during ViGEmBus Gen1 detection for {Instance}", instanceId);
             }
         }
 
@@ -79,74 +71,48 @@ public partial class MainWindow
 
         try
         {
-            using RegistryKey view32 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,
-                RegistryView.Registry32);
-            RegistryKey hhRegKey = view32.OpenSubKey(Constants.ViGEmBusRegistryPartialKey);
-
-            if (hhRegKey is not null)
+            List<string> outdated = new();
+            foreach (string path in FindViGEmBusConfigs())
             {
-                string installPath = hhRegKey.GetValue("Path") as string;
-
-                if (!string.IsNullOrEmpty(installPath) && Directory.Exists(installPath))
+                try
                 {
-                    //
-                    // v1.17 and up
-                    //
-                    
-                    string updaterIniFilePath = Path.Combine(installPath, Constants.ViGEmBusUpdaterConfigFileName);
-
-                    if (File.Exists(updaterIniFilePath))
+                    if (NeedsViGEmBusUpdate(path, out _))
                     {
-                        FileIniDataParser parser = new();
-                        IniData data = parser.ReadFile(updaterIniFilePath, new UTF8Encoding(false));
-
-                        string updaterUrl = data["General"]["URL"];
-
-                        if (!updaterUrl.Equals(Constants.ViGEmBusUpdaterNewUrl, StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (!_isInUpdaterMode)
-                            {
-                                ResultsPanel.Children.Add(CreateNewTile("Outdated ViGEmBus Updater Configuration found",
-                                    ViGEmBusUpdaterUrlOutdatedOnClicked, true));
-                            }
-
-                            QueueAction(FixViGEmBusUpdaterUrlOutdated);
-                        }
+                        outdated.Add(path);
                     }
-                    
-                    //
-                    // v1.16 and below
-                    //
-                    
-                    updaterIniFilePath = Path.Combine(installPath, Constants.ViGEmBusOldUpdaterConfigFileName);
+                }
+                catch (ParsingException ex)
+                {
+                    Log.Warning(ex, "Corrupt ViGEmBus updater file {Path}", path);
+                    ResultsPanel.Children.Add(CreateNewTile($"Repair corrupted {Path.GetFileName(path)}",
+                        () => RepairUpdater(() => RestoreViGEmBusConfig(path)), true));
+                }
+            }
 
-                    if (File.Exists(updaterIniFilePath))
+            if (outdated.Count > 0)
+            {
+                void FixConfigs()
+                {
+                    foreach (string path in outdated)
                     {
-                        FileIniDataParser parser = new();
-                        IniData data = parser.ReadFile(updaterIniFilePath, new UTF8Encoding(false));
-
-                        string updaterUrl = data["General"]["URL"];
-
-                        if (!updaterUrl.Equals(Constants.ViGEmBusUpdaterNewUrl, StringComparison.OrdinalIgnoreCase))
+                        if (NeedsViGEmBusUpdate(path, out IniData data))
                         {
-                            if (!_isInUpdaterMode)
-                            {
-                                ResultsPanel.Children.Add(CreateNewTile("Outdated ViGEmBus Updater Configuration found",
-                                    ViGEmBusUpdaterUrlOutdatedOnClicked, true));
-                            }
-
-                            QueueAction(FixViGEmBusUpdaterUrlOutdated);
+                            data["General"]["URL"] = Constants.ViGEmBusUpdaterNewUrl;
+                            new FileIniDataParser().WriteFile(path, data, new UTF8Encoding(false));
                         }
                     }
                 }
-            }
-        }
-        catch (ParsingException)
-        {
-            Log.Warning("ViGEmBus updater config file corrupt");
 
-            ResultsPanel.Children.Add(CreateNewTile("Corrupted ViGEmBus Updater Configuration found",
-                ViGEmBusUpdaterCorruptOnClicked, true));
+                if (_isInUpdaterMode)
+                {
+                    QueueAction(FixConfigs);
+                }
+                else
+                {
+                    ResultsPanel.Children.Add(CreateNewTile("Outdated ViGEmBus Updater Configuration found",
+                        () => RepairUpdater(FixConfigs), true));
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -156,17 +122,42 @@ public partial class MainWindow
         Log.Logger.Information("Done");
     }
 
-    private async void ViGEmBusUpdaterCorruptOnClicked()
+    private static IEnumerable<string> FindViGEmBusConfigs()
     {
-        Log.Information($"{nameof(ViGEmBusUpdaterCorruptOnClicked)} invoked");
+        using RegistryKey view = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+        using RegistryKey key = view.OpenSubKey(Constants.ViGEmBusRegistryPartialKey);
+        if (key?.GetValue("Path") is not string directory || !Directory.Exists(directory))
+        {
+            yield break;
+        }
 
-        using RegistryKey view32 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,
-            RegistryView.Registry32);
-        RegistryKey hhRegKey = view32.OpenSubKey(Constants.ViGEmBusRegistryPartialKey);
+        foreach (string name in new[] { Constants.ViGEmBusUpdaterConfigFileName, Constants.ViGEmBusOldUpdaterConfigFileName })
+        {
+            string path = Path.Combine(directory, name);
+            if (File.Exists(path))
+            {
+                yield return path;
+            }
+        }
+    }
 
-        string installPath = hhRegKey!.GetValue("Path") as string;
+    private static bool NeedsViGEmBusUpdate(string path, out IniData data)
+    {
+        data = new FileIniDataParser().ReadFile(path, new UTF8Encoding(false));
+        return !string.Equals(data["General"]["URL"], Constants.ViGEmBusUpdaterNewUrl, StringComparison.OrdinalIgnoreCase);
+    }
 
-        string updaterIniFilePath = Path.Combine(installPath!, Constants.ViGEmBusUpdaterConfigFileName);
+    private static void RestoreViGEmBusConfig(string updaterIniFilePath)
+    {
+        try
+        {
+            NeedsViGEmBusUpdate(updaterIniFilePath, out _);
+            return;
+        }
+        catch (ParsingException)
+        {
+            // Only replace the specific file if it is still corrupt.
+        }
 
         const string healthyIniContent = $$"""
                                            [General]
@@ -189,49 +180,6 @@ public partial class MainWindow
         IniData data = parser.ReadData(streamReader);
 
         parser.WriteFile(updaterIniFilePath, data, new UTF8Encoding(false));
-
-        await Refresh();
-    }
-
-    private async void ViGEmBusUpdaterUrlOutdatedOnClicked()
-    {
-        FixViGEmBusUpdaterUrlOutdated();
-
-        await Refresh();
-    }
-
-    private void FixViGEmBusUpdaterUrlOutdated()
-    {
-        Log.Information($"{nameof(ViGEmBusUpdaterUrlOutdatedOnClicked)} invoked");
-
-        using RegistryKey view32 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,
-            RegistryView.Registry32);
-        RegistryKey hhRegKey = view32.OpenSubKey(Constants.ViGEmBusRegistryPartialKey);
-
-        string installPath = hhRegKey!.GetValue("Path") as string;
-
-        string updaterIniFilePath = Path.Combine(installPath!, Constants.ViGEmBusUpdaterConfigFileName);
-
-        //
-        // Check for pre v1.16 and post v1.17 file names
-        //
-        
-        if (!File.Exists(updaterIniFilePath))
-        {
-            updaterIniFilePath = Path.Combine(installPath!, Constants.ViGEmBusOldUpdaterConfigFileName);
-        }
-
-        if (!File.Exists(updaterIniFilePath))
-        {
-            Log.Logger.Error("Couldn't find file {Path} to patch", updaterIniFilePath);
-            return;
-        }
-        
-        FileIniDataParser parser = new();
-        IniData data = parser.ReadFile(updaterIniFilePath, new UTF8Encoding(false));
-
-        data["General"]["URL"] = Constants.ViGEmBusUpdaterNewUrl;
-        parser.WriteFile(updaterIniFilePath, data, new UTF8Encoding(false));
     }
 
     private static void HPForkViGEmBusOnClicked()
@@ -239,129 +187,32 @@ public partial class MainWindow
         Process.Start(Constants.HPForkSolutionUri);
     }
 
+    private static IEnumerable<string> FindBusInstances(string hardwareId)
+    {
+        HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
+        AddHardwareIdMatches(ids, DeviceClassIds.System, hardwareId, false);
+        return ids;
+    }
+
+    private static bool IsOutdatedGen1(PnPDevice device, out Version version)
+    {
+        string primaryId = device.GetProperty<string[]>(DevicePropertyKey.Device_HardwareIds)?.FirstOrDefault();
+        return LegacyDriver.TryGetDriverVersion(device, out version) &&
+            DriverVersionRules.IsOutdatedGen1(primaryId, Constants.ViGemBusVersion1_16HardwareId,
+                version, Constants.ViGEmBusVersionLatest);
+    }
+
     private async void ViGEmBusGen1OutdatedOnClicked()
     {
-        ProgressDialogController controller =
-            await this.ShowProgressAsync("Please wait...", "Attempting driver removal");
-
-        await Task.Run(() =>
-        {
-            Devcon.FindInDeviceClassByHardwareId(DeviceClassIds.System,
-                Constants.ViGemBusVersion1_16HardwareId,
-                out IEnumerable<string> instances);
-
-            foreach (string instanceId in instances)
-            {
-                Log.Information("Processing instance {Instance}", instanceId);
-
-                PnPDevice device = PnPDevice.GetDeviceByInstanceId(instanceId, DeviceLocationFlags.Phantom);
-
-                string infName = device.GetProperty<string>(DevicePropertyKey.Device_DriverInfPath);
-
-                try
-                {
-                    controller.SetMessage("Deleting device driver");
-
-                    Devcon.DeleteDriver(infName, Path.Combine(InfDir, infName), true);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Failed to delete driver");
-                }
-
-                controller.SetMessage("Removing device");
-
-                try
-                {
-                    Devcon.Remove(DeviceClassIds.System, instanceId);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Failed to remove device");
-                }
-
-                try
-                {
-                    controller.SetMessage("Deleting device driver store copies");
-
-                    foreach (string path in DriverStore.ExistingDrivers.Where(d =>
-                                 d.Contains(Constants.ViGEmBusInfName)))
-                    {
-                        DriverStore.RemoveDriver(path);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Failed to delete driver store copy");
-                }
-            }
-        });
-
-        await controller.CloseAsync();
-
-        await Refresh();
+        await RemoveDevicesAsync(() => FindBusInstances(Constants.ViGemBusVersion1_16HardwareId),
+            Constants.ViGEmBusInfName, "ViGEmBus.sys", device => IsOutdatedGen1(device, out _));
     }
 
     private async void ViGEmBusPreGen1OnClicked()
     {
-        ProgressDialogController controller =
-            await this.ShowProgressAsync("Please wait...", "Attempting driver removal");
-
-        await Task.Run(() =>
-        {
-            Devcon.FindInDeviceClassByHardwareId(DeviceClassIds.System,
-                Constants.ViGemBusVersion1_14HardwareId,
-                out IEnumerable<string> instances);
-
-            foreach (string instanceId in instances)
-            {
-                Log.Information("Processing instance {Instance}", instanceId);
-
-                PnPDevice device = PnPDevice.GetDeviceByInstanceId(instanceId, DeviceLocationFlags.Phantom);
-
-                string infName = device.GetProperty<string>(DevicePropertyKey.Device_DriverInfPath);
-
-                try
-                {
-                    controller.SetMessage("Deleting device driver");
-
-                    Devcon.DeleteDriver(infName, Path.Combine(InfDir, infName), true);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Failed to delete driver");
-                }
-
-                controller.SetMessage("Removing device");
-
-                try
-                {
-                    Devcon.Remove(DeviceClassIds.System, instanceId);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Failed to remove device");
-                }
-
-                try
-                {
-                    controller.SetMessage("Deleting device driver store copies");
-
-                    foreach (string path in DriverStore.ExistingDrivers.Where(d =>
-                                 d.Contains(Constants.ViGEmBusInfName)))
-                    {
-                        DriverStore.RemoveDriver(path);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Failed to delete driver store copy");
-                }
-            }
-        });
-
-        await controller.CloseAsync();
-
-        await Refresh();
+        await RemoveDevicesAsync(() => FindBusInstances(Constants.ViGemBusVersion1_14HardwareId),
+            Constants.ViGEmBusInfName, "ViGEmBus.sys",
+            device => string.Equals(device.GetProperty<string[]>(DevicePropertyKey.Device_HardwareIds)?.FirstOrDefault(),
+                Constants.ViGemBusVersion1_14HardwareId, StringComparison.OrdinalIgnoreCase));
     }
 }

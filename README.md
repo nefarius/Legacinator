@@ -10,7 +10,7 @@ Ever wondered why that darn game controller just won't show up in games, Steam o
 crashes once you plug in a DualShock 3/4? Struggling with getting that lid off of your pickles jar? Well, I can't help
 you with that, but for the game controller issues, read on!
 
-The Legacinator is a simple self-contained .NET 4.8 application that has one task: it scans your machine for traces of
+The Legacinator is a .NET Framework 4.8 application that has one task: it scans your machine for traces of
 known legacy (outdated, potentially faulty) device drivers (leftovers
 from [ScpToolkit](https://github.com/nefarius/ScpToolkit), outdated [ViGEmBus](https://github.com/nefarius/ViGEmBus) copies
 etc.) and provides a solution to the user.
@@ -20,7 +20,7 @@ etc.) and provides a solution to the user.
 - Detects and removes drivers from [ScpToolkit](https://github.com/nefarius/ScpToolkit) installations
 - Detects and removes [HidGuardian](https://github.com/nefarius/HidGuardian)
 - Detects and removes outdated versions of [ViGEmBus](https://github.com/nefarius/ViGEmBus)
-- Detects and removes outdated versions of [HidHide](https://github.com/nefarius/HidHide)
+- Detects outdated versions and links to the latest installer for [HidHide](https://github.com/nefarius/HidHide)
 - Detects and removes major version 1 of [DsHidMini](https://github.com/nefarius/DsHidMini)
 - Detects and removes major version 1 of [BthPS3](https://github.com/nefarius/BthPS3)
 - Detects the [HP fork of ViGEmBus from 2018](https://github.com/nefarius/ViGEmBus/issues/99) and offers mitigation
@@ -30,12 +30,32 @@ etc.) and provides a solution to the user.
 
 ## Environment
 
-This tool was built for **Windows 10** or later. Anything lower might work but is not supported. Since .NET 4.8 ships
-with Windows, the tool should be ready to run once downloaded.
+This tool was built for **Windows 10** or later. Anything lower might work but is not supported. It requires .NET Framework 4.8 and administrator privileges.
 
 Automated builds produce the .NET Framework 4.8 executable and run the portable detection tests. Snapshot-backed
 Windows 10 and Windows 11 checks are listed in
 [docs/windows-compatibility-checklist.md](docs/windows-compatibility-checklist.md).
+
+## Building and testing
+
+Use the .NET 10 SDK selected by `global.json` and the .NET Framework 4.8 targeting pack on Windows.
+
+```sh
+dotnet restore Legacinator.sln
+dotnet build Legacinator.sln -c Release --no-restore
+dotnet test Legacinator.sln -c Release --no-build
+```
+
+Keep `bin/Release/Legacinator.exe` and its `.exe.config` together. For portable tests alone, run
+`dotnet test tests/Legacinator.Core.Tests -c Release`. Restore checks direct and transitive dependencies
+and fails on high or critical NuGet advisories.
+
+## Cleanup behavior
+
+Driver removal targets packages bound to detected devices. Unbound driver-store copies may remain.
+Check `Legacinator.log` if a device is skipped or a package is retained. When a parent process name contains
+`updater`, Legacinator skips the device refresh and release check and automatically applies queued updater
+repairs. Driver removal still requires a manual tile click.
 
 ## Download
 

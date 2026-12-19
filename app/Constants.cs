@@ -1,8 +1,5 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-
-using Legacinator.Core;
 
 namespace Legacinator;
 
@@ -44,9 +41,6 @@ public static class Constants
         @"BTHPS3BUS\{13D12A06-D0B0-4D7E-8D1F-F55914A2ED7C}"
     };
 
-    // v1 and v2 share the IDs above. Only an installed driver/file version identifies the v1 line.
-    public static readonly Version BthPS3Version2 = new("2.0.0.0");
-
     public const string BthPS3RegistryPartialKey =
         @"SOFTWARE\Nefarius Software Solutions e.U.\BthPS3 Bluetooth Drivers";
 
@@ -69,7 +63,6 @@ public static class Constants
     public const string ViGEmBusHPForkHardwareId = @"SWC\HPIC0004_ViGEmBus";
     public const string ViGEmBusInfName = "ViGEmBus.inf";
     public static readonly Version ViGEmBusVersionLatest = new("1.21.442.0");
-    public static Guid ViGEmBusGen1InterfaceGuid = new("{96E42B22-F5E9-42F8-B043-ED0F932F014F}");
     public const string HPForkSolutionUri = @"https://github.com/nefarius/ViGEmBus/issues/99";
 
     #endregion
@@ -93,9 +86,6 @@ public static class Constants
     public const string DsHidMiniUsbHardwareId = @"USB\VID_054C&PID_0268";
     public const string DsHidMiniV1BluetoothHardwareId = @"BTHPS3BUS\{53F88889-1AAF-4353-A047-556B69EC6DA6}";
 
-    // The interface, class, wired hardware ID, and INF name continued into v2.
-    public static readonly Version DsHidMiniVersion2 = new("2.0.0.0");
-
     #endregion
 
     #region HidGuardian
@@ -107,29 +97,15 @@ public static class Constants
 
     #region SCP
 
+    public static readonly Guid ScpToolkitLibusbKDeviceClassGuid = new("{ecfb0cfd-74c4-4f52-bbf7-343461cd72ac}");
     public const string ScpDualShock3InfName = "ds3controller.inf";
     public const string ScpDualShock4InfName = "ds4controller.inf";
     public const string ScpBluetoothInfName = "bluetoothhost.inf";
     public const string ScpVBusInfName = "scpvbus.inf";
-    public static Guid ScpToolkitBluetoothDongleInterfaceGuid = new("{2F87C733-60E0-4355-8515-95D6978418B2}");
-    public static Guid ScpToolkitDualShock3InterfaceGuid = new("{E2824A09-DBAA-4407-85CA-C8E8FF5F6FFA}");
-    public static Guid ScpToolkitDualShock4InterfaceGuid = new("{2ED90CE1-376F-4982-8F7F-E056CBC3CA71}");
-    public static Guid ScpToolkitScpVBusInterfaceGuid = new("{f679f562-3164-42ce-a4db-e7ddbe723909}");
-    public static Guid ScpToolkitLibusbKDeviceClassGuid = new("{ecfb0cfd-74c4-4f52-bbf7-343461cd72ac}");
-
-    private static readonly List<string> ScpInfAllowedNames = new()
-    {
-        "oem",
-        ScpDualShock3InfName,
-        ScpDualShock4InfName,
-        ScpBluetoothInfName,
-        ScpVBusInfName
-    };
-
-    public static bool IsAllowedScpInf(string infName)
-    {
-        return ScpInfRules.IsAllowed(infName, ScpInfAllowedNames);
-    }
+    public static readonly Guid ScpToolkitBluetoothDongleInterfaceGuid = new("{2F87C733-60E0-4355-8515-95D6978418B2}");
+    public static readonly Guid ScpToolkitDualShock3InterfaceGuid = new("{E2824A09-DBAA-4407-85CA-C8E8FF5F6FFA}");
+    public static readonly Guid ScpToolkitDualShock4InterfaceGuid = new("{2ED90CE1-376F-4982-8F7F-E056CBC3CA71}");
+    public static readonly Guid ScpToolkitScpVBusInterfaceGuid = new("{f679f562-3164-42ce-a4db-e7ddbe723909}");
 
     #endregion
 }
