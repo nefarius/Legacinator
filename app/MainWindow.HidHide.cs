@@ -62,7 +62,7 @@ public partial class MainWindow
 
         try
         {
-            RegistryKey hhRegKey = Registry.LocalMachine.OpenSubKey(Constants.HidHideRegistryPartialKey);
+            using RegistryKey hhRegKey = Registry.LocalMachine.OpenSubKey(Constants.HidHideRegistryPartialKey);
 
             if (hhRegKey is not null)
             {
@@ -79,12 +79,12 @@ public partial class MainWindow
 
                         string updaterUrl = data["General"]["URL"];
 
-                        if (!updaterUrl.Equals(Constants.HidHideUpdaterNewUrl, StringComparison.OrdinalIgnoreCase))
+                        if (!string.Equals(updaterUrl, Constants.HidHideUpdaterNewUrl, StringComparison.OrdinalIgnoreCase))
                         {
                             if (!_isInUpdaterMode)
                             {
                                 ResultsPanel.Children.Add(CreateNewTile("Outdated HidHide Updater Configuration found",
-                                    HidHideUpdaterUrlOutdatedOnClicked, true));
+                                    () => RepairUpdater(FixHidHideUpdaterUrlOutdated), true));
                             }
 
                             QueueAction(FixHidHideUpdaterUrlOutdated);
@@ -98,7 +98,7 @@ public partial class MainWindow
             Log.Warning("HidHide updater config file corrupt");
 
             ResultsPanel.Children.Add(CreateNewTile("Corrupted HidHide Updater Configuration found",
-                HidHideBusUpdaterCorruptOnClicked, true));
+                () => RepairUpdater(RestoreHidHideConfig), true));
         }
         catch (Exception ex)
         {
@@ -169,11 +169,11 @@ public partial class MainWindow
         await Refresh();
     }
 
-    private async void HidHideBusUpdaterCorruptOnClicked()
+    private static void RestoreHidHideConfig()
     {
-        Log.Information($"{nameof(HidHideBusUpdaterCorruptOnClicked)} invoked");
+        Log.Information($"{nameof(RestoreHidHideConfig)} invoked");
 
-        RegistryKey hhRegKey = Registry.LocalMachine.OpenSubKey(Constants.HidHideRegistryPartialKey);
+        using RegistryKey hhRegKey = Registry.LocalMachine.OpenSubKey(Constants.HidHideRegistryPartialKey);
 
         string installPath = hhRegKey!.GetValue("Path") as string;
 
@@ -200,20 +200,11 @@ public partial class MainWindow
         IniData data = parser.ReadData(streamReader);
 
         parser.WriteFile(updaterIniFilePath, data, new UTF8Encoding(false));
-
-        await Refresh();
-    }
-
-    private async void HidHideUpdaterUrlOutdatedOnClicked()
-    {
-        FixHidHideUpdaterUrlOutdated();
-
-        await Refresh();
     }
 
     private static void FixHidHideUpdaterUrlOutdated()
     {
-        RegistryKey hhRegKey = Registry.LocalMachine.OpenSubKey(Constants.HidHideRegistryPartialKey);
+        using RegistryKey hhRegKey = Registry.LocalMachine.OpenSubKey(Constants.HidHideRegistryPartialKey);
 
         string installPath = hhRegKey!.GetValue("Path") as string;
 

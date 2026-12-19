@@ -70,7 +70,7 @@ public partial class MainWindow : MetroWindow
 
             Log.Logger.Information("Running with parent process: {Parent}", parent);
 
-            if (parent is not null && parent.ProcessName.ToLower().Contains("updater"))
+            if (parent is not null && parent.ProcessName.IndexOf("updater", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 _skipDeviceRefresh = _isInUpdaterMode = true;
             }
@@ -84,7 +84,7 @@ public partial class MainWindow : MetroWindow
     private async void MainWindow_OnLoaded(object sender, RoutedEventArgs e)
     {
 #if !DEBUG
-        if (Updater.IsUpdateAvailable)
+        if (!_isInUpdaterMode && await Updater.IsUpdateAvailableAsync())
         {
             await this.ShowMessageAsync("Update available",
                 "A newer version of the Legacinator is available, I'll now take you to the download site!");
@@ -145,7 +145,7 @@ public partial class MainWindow : MetroWindow
 
             DetectDsHidMini();
 
-            if (ResultsPanel.Children.Count == 0)
+            if (!_isInUpdaterMode && ResultsPanel.Children.Count == 0)
             {
                 await this.ShowMessageAsync("All good",
                     "Congratulations, seems like this system is free of any known problematic legacy drivers!");
@@ -172,7 +172,6 @@ public partial class MainWindow : MetroWindow
             {
                 controller.SetMessage("Running fixes for detected problems");
 
-                // run detected fixed automatically
                 foreach (Action fix in _actionsToRun)
                 {
                     fix.Invoke();
@@ -216,11 +215,31 @@ public partial class MainWindow : MetroWindow
 
             Application.Current.Shutdown(-1);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            Log.Error(ex, "Device scan failed");
+            ResultsPanel.Children.Clear();
+            _actionsToRun.Clear();
             await controller.CloseAsync();
-            throw;
+            await this.ShowMessageAsync("Scan incomplete",
+                "Legacinator could not finish scanning. Check Legacinator.log for details.");
+            Application.Current.Shutdown(-2);
         }
+    }
+
+    private async void RepairUpdater(Action repair)
+    {
+        try
+        {
+            repair();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Failed to repair updater configuration");
+            await this.ShowMessageAsync("Repair failed", "Check Legacinator.log for details.");
+        }
+
+        await Refresh();
     }
 
     private void QueueAction(Action fix)

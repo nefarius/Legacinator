@@ -1,12 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 
-using MahApps.Metro.Controls.Dialogs;
-
-using Nefarius.Utilities.DeviceManagement.Drivers;
 using Nefarius.Utilities.DeviceManagement.PnP;
 
 using Serilog;
@@ -27,7 +22,7 @@ public partial class MainWindow
             ResultsPanel.Children.Add(CreateNewTile("HidGuardian is installed", HidGuardianOnClicked));
         }
 
-        if (DeviceClassFilters.GetUpper(DeviceClassIds.HumanInterfaceDevices)?.Contains("HidGuardian") ?? false)
+        if (HasHidGuardianFilter())
         {
             ResultsPanel.Children.Add(CreateNewTile("Partial HidGuardian installation found", HidGuardianOnClicked,
                 true));
@@ -38,77 +33,48 @@ public partial class MainWindow
 
     private async void HidGuardianOnClicked()
     {
-        ProgressDialogController controller =
-            await this.ShowProgressAsync("Please wait...", "Attempting driver removal");
-
-        await Task.Run(() =>
+        await RemoveDevicesAsync(() =>
         {
-            try
+            HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
+            AddHardwareIdMatches(ids, DeviceClassIds.System, Constants.HidGuardianHardwareId, false);
+            return ids;
+        }, Constants.HidGuardianInfName, "HidGuardian.sys",
+            device => string.Equals(device.GetProperty<string[]>(DevicePropertyKey.Device_HardwareIds)?.FirstOrDefault(),
+                Constants.HidGuardianHardwareId, StringComparison.OrdinalIgnoreCase),
+            EnsureHidGuardianFilterRemoved);
+    }
+
+    private static bool HasHidGuardianFilter()
+    {
+        return DeviceClassFilters.GetUpper(DeviceClassIds.HumanInterfaceDevices)?
+            .Contains("HidGuardian", StringComparer.OrdinalIgnoreCase) ?? false;
+    }
+
+    private static bool EnsureHidGuardianFilterRemoved()
+    {
+        try
+        {
+            DeviceClassFilters.RemoveUpper(DeviceClassIds.HumanInterfaceDevices, "HidGuardian");
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "HidGuardian filter removal failed, checking the current filter list");
+        }
+
+        try
+        {
+            if (!HasHidGuardianFilter())
             {
-                Log.Logger.Information("Removing class filter entry, if present");
-
-                DeviceClassFilters.RemoveUpper(DeviceClassIds.HumanInterfaceDevices, "HidGuardian");
-            }
-            catch (Exception ex)
-            {
-                Log.Error(ex, "Error while processing filters");
+                return true;
             }
 
-            Devcon.FindInDeviceClassByHardwareId(DeviceClassIds.System, Constants.HidGuardianHardwareId,
-                out IEnumerable<string> instances);
+            Log.Error("HidGuardian is still registered as an upper filter");
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Unable to verify the HID upper filters");
+        }
 
-            foreach (string instanceId in instances)
-            {
-                Log.Information("Processing instance {Instance}", instanceId);
-
-                PnPDevice device = PnPDevice.GetDeviceByInstanceId(instanceId, DeviceLocationFlags.Phantom);
-
-                string infName = device.GetProperty<string>(DevicePropertyKey.Device_DriverInfPath);
-
-                try
-                {
-                    controller.SetMessage("Deleting device driver");
-
-                    Devcon.DeleteDriver(infName, Path.Combine(InfDir, infName), true);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Failed to delete driver");
-                }
-
-                controller.SetMessage("Removing device");
-
-                try
-                {
-                    Devcon.Remove(DeviceClassIds.System, instanceId);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Failed to remove device");
-                }
-
-                try
-                {
-                    controller.SetMessage("Deleting device driver store copies");
-
-                    foreach (string path in DriverStore.ExistingDrivers.Where(d =>
-                                 d.Contains(Constants.HidGuardianInfName)))
-                    {
-                        DriverStore.RemoveDriver(path);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Failed to delete driver store copy");
-                }
-            }
-        });
-
-        await this.ShowMessageAsync("Reboot recommended",
-            "HidGuardian components got cleaned up, a reboot is highly recommended to finish the procedure.");
-
-        await controller.CloseAsync();
-        
-        await Refresh();
+        return false;
     }
 }

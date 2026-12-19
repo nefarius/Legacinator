@@ -1,6 +1,5 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Legacinator.Core;
 
@@ -11,16 +10,26 @@ public static class DriverVersionRules
         return version < threshold;
     }
 
-    public static bool IsAtLeast(Version version, Version threshold)
+    public static bool IsVersionOne(Version version)
     {
-        return version >= threshold;
+        return version?.Major == 1;
+    }
+
+    public static bool IsOutdatedGen1(string primaryId, string expectedId, Version version, Version threshold)
+    {
+        return string.Equals(primaryId, expectedId, StringComparison.OrdinalIgnoreCase)
+            && version != null && version.Build >= 0 && version.Revision >= 0
+            && version > new Version(0, 0, 0, 0) && version < threshold;
     }
 }
 
-public static class ScpInfRules
+public static class DriverPackageRules
 {
-    public static bool IsAllowed(string infName, IEnumerable<string> allowedFragments)
+    // Only accept a published OEM basename or the specific original INF for this device.
+    public static bool MatchesBoundName(string name, string originalName)
     {
-        return allowedFragments.Any(allowedName => infName.ToLower().Contains(allowedName.ToLower()));
+        return !string.IsNullOrEmpty(name) &&
+            (name.Equals(originalName, StringComparison.OrdinalIgnoreCase) ||
+             Regex.IsMatch(name, @"\Aoem[0-9]+\.inf\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
     }
 }

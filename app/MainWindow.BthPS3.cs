@@ -39,7 +39,7 @@ public partial class MainWindow
         {
             using RegistryKey view32 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,
                 RegistryView.Registry32);
-            RegistryKey hhRegKey = view32.OpenSubKey(Constants.BthPS3RegistryPartialKey);
+            using RegistryKey hhRegKey = view32.OpenSubKey(Constants.BthPS3RegistryPartialKey);
 
             if (hhRegKey is not null)
             {
@@ -56,7 +56,7 @@ public partial class MainWindow
 
                         string updaterUrl = data["General"]["URL"];
 
-                        if (updaterUrl.Equals(Constants.BthPS3UpdaterLegacyUrl, StringComparison.OrdinalIgnoreCase))
+                        if (string.Equals(updaterUrl, Constants.BthPS3UpdaterLegacyUrl, StringComparison.OrdinalIgnoreCase))
                         {
                             if (!_isInUpdaterMode)
                             {
@@ -90,7 +90,18 @@ public partial class MainWindow
         ProgressDialogController controller =
             await this.ShowProgressAsync("Please wait...", "Deleting automatic updater");
 
-        FixBthPS3UpdaterOutdated();
+        try
+        {
+            FixBthPS3UpdaterOutdated();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "BthPS3 updater cleanup failed");
+            await controller.CloseAsync();
+            await this.ShowMessageAsync("Cleanup incomplete", "Check Legacinator.log for details.");
+            await Refresh();
+            return;
+        }
 
         controller.SetMessage("Showing update notification");
 
@@ -107,20 +118,21 @@ public partial class MainWindow
     [SuppressMessage("ReSharper", "InconsistentNaming")]
     private static void FixBthPS3UpdaterOutdated()
     {
+        List<Exception> failures = new();
         try
         {
             TaskService.Instance.RootFolder.DeleteTask(Constants.BthPS3UpdaterScheduledTaskName, false);
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to delete scheduled task");
+            failures.Add(ex);
         }
 
         try
         {
             using RegistryKey view32 = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,
                 RegistryView.Registry32);
-            RegistryKey hhRegKey = view32.OpenSubKey(Constants.BthPS3RegistryPartialKey);
+            using RegistryKey hhRegKey = view32.OpenSubKey(Constants.BthPS3RegistryPartialKey);
 
             if (hhRegKey is not null)
             {
@@ -136,7 +148,12 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Failed to delete updater INI file");
+            failures.Add(ex);
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new AggregateException("BthPS3 updater cleanup failed", failures);
         }
     }
 
@@ -359,7 +376,7 @@ public partial class MainWindow
         }
 
         if (LegacyDriver.TryGetServiceFileVersion(serviceName, out Version fileVersion) &&
-            DriverVersionRules.IsAtLeast(fileVersion, Constants.BthPS3Version2))
+            !DriverVersionRules.IsVersionOne(fileVersion))
         {
             Log.Information(
                 "BthPS3 instance {Instance} reports driver v{DriverVersion}, but service {Service} is v{FileVersion}",
@@ -367,7 +384,7 @@ public partial class MainWindow
             return false;
         }
 
-        if (DriverVersionRules.IsAtLeast(version, Constants.BthPS3Version2))
+        if (!DriverVersionRules.IsVersionOne(version))
         {
             return false;
         }
@@ -386,7 +403,7 @@ public partial class MainWindow
             return false;
         }
 
-        if (DriverVersionRules.IsAtLeast(version, Constants.BthPS3Version2))
+        if (!DriverVersionRules.IsVersionOne(version))
         {
             return false;
         }
@@ -444,7 +461,7 @@ public partial class MainWindow
             return false;
         }
 
-        if (DriverVersionRules.IsAtLeast(version, Constants.BthPS3Version2))
+        if (!DriverVersionRules.IsVersionOne(version))
         {
             return false;
         }

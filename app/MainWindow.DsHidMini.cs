@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Threading.Tasks;
 
 using Legacinator.Core;
@@ -141,7 +140,7 @@ public partial class MainWindow
         }
 
         if (LegacyDriver.TryGetDsHidMiniFileVersion(out Version fileVersion) &&
-            DriverVersionRules.IsAtLeast(fileVersion, Constants.DsHidMiniVersion2))
+            !DriverVersionRules.IsVersionOne(fileVersion))
         {
             Log.Information(
                 "DsHidMini instance {Instance} reports driver v{DriverVersion}, but {DriverFile} is v{FileVersion}",
@@ -149,7 +148,7 @@ public partial class MainWindow
             return false;
         }
 
-        if (DriverVersionRules.IsAtLeast(version, Constants.DsHidMiniVersion2))
+        if (!DriverVersionRules.IsVersionOne(version))
         {
             return false;
         }
@@ -194,79 +193,6 @@ public partial class MainWindow
         }
 
         return false;
-    }
-
-    private static bool TryRemoveLegacyDevice(string instanceId, string driverFileName, string packageName,
-        ISet<string> infsToDelete, ISet<string> infsWithFailedRemoval)
-    {
-        PnPDevice device = PnPDevice.GetDeviceByInstanceId(instanceId, DeviceLocationFlags.Phantom);
-        string infName = device.GetProperty<string>(DevicePropertyKey.Device_DriverInfPath);
-        Guid classGuid = device.GetProperty<Guid>(DevicePropertyKey.Device_ClassGuid);
-
-        if (classGuid == Guid.Empty)
-        {
-            Log.Warning("Skipping {Instance} because its device class is unavailable", instanceId);
-            return false;
-        }
-
-        if (!LegacyDriver.PublishedInfReferences(infName, driverFileName))
-        {
-            Log.Warning("Skipping {Instance} because {Inf} does not reference {Driver}", instanceId, infName,
-                driverFileName);
-            return false;
-        }
-
-        Log.Information("Removing {Package} device {Instance}", packageName, instanceId);
-
-        bool removedDevice;
-
-        try
-        {
-            removedDevice = Devcon.Remove(classGuid, instanceId);
-        }
-        catch
-        {
-            infsWithFailedRemoval.Add(infName);
-            throw;
-        }
-
-        if (!removedDevice)
-        {
-            Log.Warning("Failed to remove {Package} device {Instance}", packageName, instanceId);
-            infsWithFailedRemoval.Add(infName);
-            return false;
-        }
-
-        infsToDelete.Add(infName);
-        return true;
-    }
-
-    private static bool DeleteBoundDriverPackages(ISet<string> infsToDelete, ISet<string> infsWithFailedRemoval)
-    {
-        bool deletedAll = true;
-
-        foreach (string infName in infsToDelete)
-        {
-            if (infsWithFailedRemoval.Contains(infName))
-            {
-                Log.Warning("Keeping driver package {Inf} because a device is still bound to it", infName);
-                deletedAll = false;
-                continue;
-            }
-
-            try
-            {
-                Log.Information("Deleting bound driver package {Inf}", infName);
-                Devcon.DeleteDriver(infName, Path.Combine(InfDir, infName), forceDelete: false);
-            }
-            catch (Exception ex)
-            {
-                deletedAll = false;
-                Log.Error(ex, "Failed to delete driver package {Inf}", infName);
-            }
-        }
-
-        return deletedAll;
     }
 
     private static void AddHardwareIdMatches(ISet<string> instanceIds, Guid classGuid, string hardwareId,

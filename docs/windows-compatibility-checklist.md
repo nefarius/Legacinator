@@ -35,7 +35,17 @@ For each row, record the tile text, then test detection only, a manual tile clic
 | Outdated HidHide, stale updater INI, and populated HidHide lists | Driver, updater, and configuration-wipe results are separate and affect only HidHide. |
 | BthPS3 version 1 profile, filter, null PDO, and legacy updater task | Only version 1 components and the legacy updater task or INI are removed. |
 | DsHidMini version 1 USB and Bluetooth devices | Only version 1 devices and their bound packages are removed. |
-| Stale ViGEmBus updater INI for both the current and old file names | Updater mode queues the ViGEmBus fix once, not twice. |
+| Stale ViGEmBus updater INI for both the current and old file names | One action updates both stale files. A second scan queues no work. |
+
+## Mixed installations and partial failures
+
+- Install current and outdated Gen1 instances in both enumeration orders. Check that the current instance and its package survive. Repeat after upgrading the outdated instance between scan and click.
+- Record published INF names before and after each cleanup. Include unrelated unbound packages with similar names, multiple SCP instances sharing a package, and a device rebound to a different class. Confirm unrelated packages survive.
+- Deny removal of the HidGuardian upper filter. Confirm cleanup stops with the device and package intact if the filter remains or verification fails. Repeat with the filter already absent and confirm device cleanup proceeds.
+- Deny removal of one device sharing a package with another. Confirm the package remains and the application reports incomplete cleanup.
+- Test both ViGEmBus INI names with only one stale or corrupt file. Check that repair leaves the healthy file byte-for-byte unchanged.
+- Deny deletion of the BthPS3 updater task. Check the log and verify updater mode reports failure.
+- Run the release build with only the executable and its config in a clean directory. Confirm startup and detection work offline.
 
 ## Failure and rollback
 
