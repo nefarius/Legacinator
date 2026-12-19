@@ -50,6 +50,18 @@ Keep `bin/Release/Legacinator.exe` and its `.exe.config` together. For portable 
 `dotnet test tests/Legacinator.Core.Tests -c Release`. Restore checks direct and transitive dependencies
 and fails on high or critical NuGet advisories.
 
+## Signed releases
+
+Set the Actions variable `SIGN_RELAY_SERVER` to the HTTPS relay URL and the Actions secret
+`SIGN_RELAY_CI_TOKEN` to the relay CI token. Pull requests exercise SignRelay in dry-run mode
+with dummy credentials. Pushes to master keep the unsigned CI artifact.
+
+Push a stable tag such as `v1.12.4` on the intended release commit. After both test jobs pass,
+the workflow checks the MinVer file version against the tag, signs the tested executable through
+[SignRelay](https://github.com/nefarius/SignRelay) and verifies its Authenticode signature.
+Review the generated notes and publish the draft manually. The draft keeps the direct
+`Legacinator.exe` download and adds `Legacinator.zip` with the signed executable and its config.
+
 ## Cleanup behavior
 
 Driver removal targets packages bound to detected devices. Unused legacy packages have a separate, optional action.
