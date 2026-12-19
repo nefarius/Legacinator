@@ -62,6 +62,36 @@ the workflow checks the MinVer file version against the tag, signs the tested ex
 Review the generated notes and publish the draft manually. The draft keeps the direct
 `Legacinator.exe` download and adds `Legacinator.zip` with the signed executable and its config.
 
+## Unattended runs
+
+Run from an elevated process with a writable working directory. Windows may prompt for elevation
+otherwise. With no arguments Legacinator keeps its usual GUI and updater-launch behavior.
+
+| Command | Behavior |
+| --- | --- |
+| `Legacinator.exe --silent` | Scan and log findings without applying fixes. |
+| `Legacinator.exe --silent --repair-updaters` | Scan, repair ViGEmBus and HidHide updater configurations if needed, then rescan after repairs. |
+
+Both commands skip the splash screen, dialogs, online release check, device refresh and automatic
+parent-process updater mode. Findings and the exit code go to `Legacinator.log` in the working directory.
+Corrupt configs are backed up beside the original before replacement with defaults. An incomplete
+initial scan blocks repairs. Driver and package removal, BthPS3 updater deletion and HidHide list
+changes remain interactive.
+
+Legacinator is a Windows GUI executable. In PowerShell, wait for it to finish to get the exit code.
+
+```powershell
+$run = Start-Process .\Legacinator.exe -ArgumentList '--silent' -Wait -PassThru
+$run.ExitCode
+```
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | No issues remain. Optional maintenance does not count as an issue. |
+| 1 | Issues need attention. |
+| 2 | Invalid arguments. No scan ran. |
+| 3 | Scan incomplete, repair failed or a configuration still needs repair after the rescan. |
+
 ## Cleanup behavior
 
 Driver removal targets packages bound to detected devices. Unused legacy packages have a separate, optional action.

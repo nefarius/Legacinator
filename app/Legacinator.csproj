@@ -70,6 +70,6 @@
     <None Remove="logo-128x128.png" />
   </ItemGroup>
   <ItemGroup>
-    <SplashScreen Include="splash.png" />
+    <Resource Include="splash.png" />
   </ItemGroup>
 </Project>

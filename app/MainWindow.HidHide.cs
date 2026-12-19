@@ -171,6 +171,20 @@ public partial class MainWindow
 
         string updaterIniFilePath = Path.Combine(installPath!, Constants.HidHideUpdaterConfigFileName);
 
+        // Recheck before replacing settings, including during an unattended repair.
+        try
+        {
+            using StreamReader reader = new(updaterIniFilePath, new UTF8Encoding(false));
+            new FileIniDataParser().ReadData(reader);
+            return;
+        }
+        catch (ParsingException)
+        {
+            string backup = $"{updaterIniFilePath}.{Guid.NewGuid():N}.bak";
+            File.Copy(updaterIniFilePath, backup);
+            Log.Information("Backed up corrupt HidHide configuration to {Backup}", backup);
+        }
+
         const string healthyIniContent = $$"""
                                            [General]
                                            Flags = PerMachine
