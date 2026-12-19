@@ -17,6 +17,13 @@ Take the snapshot after installing the fixture and before launching Legacinator.
 - Repeat with the network disconnected. The scan still completes, and a failed update check does not report that an update is available.
 - Run once from a normal parent process and once from a parent whose process name contains `updater`.
 
+## Logging checks
+
+- Start without `Legacinator.ini` and check for a clean startup. A malformed or unreadable file should log a warning and allow detection to continue.
+- Check zero, one and multiple findings in `Legacinator.log`. Issue and maintenance counts should each use the correct singular or plural.
+- A current BthPS3 or DsHidMini device should produce no version mismatch message. A v1 device with a newer installed binary should still log the conflict and skip cleanup.
+- During the fixture tests below, check for one completion per updater file written. Verify device removal and package deletion requests have distinct outcomes. Failed or skipped operations must not log success.
+
 ## Current-driver negatives
 
 These installs must not produce a removal action or change the driver:

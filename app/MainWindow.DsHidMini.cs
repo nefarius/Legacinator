@@ -144,17 +144,17 @@ public partial class MainWindow
             return false;
         }
 
+        if (!DriverVersionRules.IsVersionOne(version))
+        {
+            return false;
+        }
+
         if (LegacyDriver.TryGetDsHidMiniFileVersion(out Version fileVersion) &&
             !DriverVersionRules.IsVersionOne(fileVersion))
         {
             Log.Information(
                 "DsHidMini instance {Instance} reports driver v{DriverVersion}, but {DriverFile} is v{FileVersion}",
                 instanceId, version, Constants.DsHidMiniDriverFileName, fileVersion);
-            return false;
-        }
-
-        if (!DriverVersionRules.IsVersionOne(version))
-        {
             return false;
         }
 

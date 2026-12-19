@@ -192,6 +192,7 @@ public partial class MainWindow
         IniData data = parser.ReadData(streamReader);
 
         parser.WriteFile(updaterIniFilePath, data, new UTF8Encoding(false));
+        Log.Information("Restored HidHide updater configuration at {Path}", updaterIniFilePath);
     }
 
     private static void FixHidHideUpdaterUrlOutdated()
@@ -207,5 +208,6 @@ public partial class MainWindow
 
         data["General"]["URL"] = Constants.HidHideUpdaterNewUrl;
         parser.WriteFile(updaterIniFilePath, data, new UTF8Encoding(false));
+        Log.Information("Updated HidHide updater configuration at {Path}", updaterIniFilePath);
     }
 }

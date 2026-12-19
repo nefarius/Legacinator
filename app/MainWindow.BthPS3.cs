@@ -150,6 +150,8 @@ public partial class MainWindow
         {
             throw new AggregateException("BthPS3 updater cleanup failed", failures);
         }
+
+        Log.Information("Completed legacy BthPS3 updater cleanup");
     }
 
     [SuppressMessage("ReSharper", "InconsistentNaming")]
@@ -197,6 +199,8 @@ public partial class MainWindow
                         Log.Information("Removing {Service} from the Bluetooth class lower filters",
                             Constants.BthPS3FilterServiceName);
                         DeviceClassFilters.RemoveLower(DeviceClassIds.Bluetooth, Constants.BthPS3FilterServiceName);
+                        Log.Information("Completed Bluetooth lower filter cleanup for {Service}",
+                            Constants.BthPS3FilterServiceName);
                         removed = true;
                     }
                     catch (Exception ex)
@@ -373,17 +377,17 @@ public partial class MainWindow
             return false;
         }
 
+        if (!DriverVersionRules.IsVersionOne(version))
+        {
+            return false;
+        }
+
         if (LegacyDriver.TryGetServiceFileVersion(serviceName, out Version fileVersion) &&
             !DriverVersionRules.IsVersionOne(fileVersion))
         {
             Log.Information(
                 "BthPS3 instance {Instance} reports driver v{DriverVersion}, but service {Service} is v{FileVersion}",
                 instanceId, version, serviceName, fileVersion);
-            return false;
-        }
-
-        if (!DriverVersionRules.IsVersionOne(version))
-        {
             return false;
         }
 
