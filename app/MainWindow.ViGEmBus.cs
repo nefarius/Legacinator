@@ -101,6 +101,7 @@ public partial class MainWindow
                         {
                             data["General"]["URL"] = Constants.ViGEmBusUpdaterNewUrl;
                             new FileIniDataParser().WriteFile(path, data, new UTF8Encoding(false));
+                            Log.Information("Updated ViGEmBus updater configuration at {Path}", path);
                         }
                     }
                 }
@@ -191,6 +192,7 @@ public partial class MainWindow
         IniData data = parser.ReadData(streamReader);
 
         parser.WriteFile(updaterIniFilePath, data, new UTF8Encoding(false));
+        Log.Information("Restored ViGEmBus updater configuration at {Path}", updaterIniFilePath);
     }
 
     private static IEnumerable<string> FindBusInstances(string hardwareId)

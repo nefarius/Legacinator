@@ -67,6 +67,7 @@ public partial class MainWindow
         {
             if (!HasHidGuardianFilter())
             {
+                Log.Information("Verified HidGuardian is absent from the HID upper filters");
                 return true;
             }
 

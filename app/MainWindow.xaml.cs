@@ -62,14 +62,18 @@ public partial class MainWindow : MetroWindow
 
         try
         {
-            FileIniDataParser parser = new();
-            IniData? config = parser.ReadFile(ConfigFileName);
+            using StreamReader reader = new(ConfigFileName);
+            IniData config = new FileIniDataParser().ReadData(reader);
 
             bool.TryParse(config["Detection"]["SkipDeviceRefresh"], out _skipDeviceRefresh);
         }
-        catch (ParsingException)
+        catch (FileNotFoundException)
         {
-            Log.Logger.Warning("Config file {Config} not found or not readable", ConfigFileName);
+            // The optional file is normally absent until a device refresh times out.
+        }
+        catch (Exception ex) when (ex is ParsingException or IOException or UnauthorizedAccessException)
+        {
+            Log.Warning(ex, "Unable to read {Config}, using defaults", ConfigFileName);
         }
 
         try
@@ -217,7 +221,7 @@ public partial class MainWindow : MetroWindow
             ShowStatus(issues == 0 ? "No issues detected" : issues == 1 ? "1 issue detected" : $"{issues} issues detected",
                 detail, issues == 0 ? "\uE73E" : "\uE7BA", issues == 0 ? "ScanSuccess" : "ScanWarning");
             LastChecked.Text = $"Last checked at {DateTime.Now:T}";
-            Log.Information("Scan complete: {Issues} issues, {Optional} maintenance actions", issues, optional);
+            LogScanSummary(issues, optional);
         }
         catch (TimeoutException) when (timedOut)
         {
@@ -253,6 +257,12 @@ public partial class MainWindow : MetroWindow
         {
             ScanProgress.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private static void LogScanSummary(int issues, int optional)
+    {
+        Log.Information("Scan complete: {Issues} {IssueLabel:l}, {Optional} maintenance {ActionLabel:l}",
+            issues, issues == 1 ? "issue" : "issues", optional, optional == 1 ? "action" : "actions");
     }
 
     private void AddInspectionWarning(string product)

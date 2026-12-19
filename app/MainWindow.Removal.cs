@@ -147,6 +147,7 @@ public partial class MainWindow
             return false;
         }
 
+        Log.Information("Removed {Package} device {Instance} bound to {Inf}", packageName, instanceId, infName);
         infsToDelete.Add(infName);
         return true;
     }
@@ -168,6 +169,7 @@ public partial class MainWindow
             {
                 Log.Information("Deleting bound driver package {Inf}", infName);
                 Devcon.DeleteDriver(infName, Path.Combine(InfDir, infName), forceDelete: false);
+                Log.Information("Completed driver package deletion request for {Inf}", infName);
             }
             catch (Exception ex)
             {
