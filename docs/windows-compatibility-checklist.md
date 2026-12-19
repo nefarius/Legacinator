@@ -10,6 +10,7 @@ Take the snapshot after installing the fixture and before launching Legacinator.
 - Confirm the process targets .NET Framework 4.8 and does not require a separately installed modern .NET runtime.
 - Let the first scan finish. A clean machine shows “No issues detected” inline. Populated HidHide lists appear separately as optional maintenance.
 - Expand a list, select an entry, and press F5. Check that the timestamp changes, the list stays open, and selection clears. Repeat with Recheck. Rapid presses must not start overlapping scans.
+- With Narrator, check that scan progress and completion are announced, severity is spoken, and each Review or Details toggle names its product and row. Press F5 from a row and verify focus returns to Recheck. Cancel an action and verify the original control regains focus.
 - Check keyboard navigation, long paths, scrolling, and the minimum window size at 100%, 150% and 200% scaling. Verify Open log and About.
 - Cancel each destructive action. Confirm that settings and drivers are unchanged. In a snapshot, remove one selected HidHide entry, then clear the other list. Verify the untouched entries after each operation.
 - Change a list externally after expanding it. Confirm the stale selection is rejected and the displayed entries refresh.
@@ -47,7 +48,7 @@ For each row, record the row text, then test detection only, a manual action, an
 - Record published INF names before and after each cleanup. Include unrelated unbound packages with similar names, multiple SCP instances sharing a package, and a device rebound to a different class. Confirm unrelated packages survive.
 - Deny removal of the HidGuardian upper filter. Confirm cleanup stops with the device and package intact if the filter remains or verification fails. Repeat with the filter already absent and confirm device cleanup proceeds.
 - Deny removal of one device sharing a package with another. Confirm the package remains and the application reports incomplete cleanup.
-- Test both ViGEmBus INI names with only one stale or corrupt file. Check that repair leaves the healthy file byte-for-byte unchanged.
+- Test both ViGEmBus INI names with only one stale or corrupt file. Test manual and updater-parent launches. Verify corrupt files are backed up before replacement, healthy files remain byte-for-byte unchanged, and a second run creates no further backups.
 - Deny deletion of the BthPS3 updater task. Check the log and verify updater mode reports failure.
 - Run the release build with only the executable and its config in a clean directory. Confirm startup and detection work offline.
 

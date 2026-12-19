@@ -29,6 +29,7 @@ internal sealed class ScanRow : Finding, INotifyPropertyChanged
     public bool HasDetails => Entries.Length > 0;
     public bool IsExpanded { get; set; }
     public string DetailsLabel => IsList ? "Review" : "Details";
+    public string DisclosureName => $"{DetailsLabel} · {Product} · {Title}";
     public string CountLabel => Entries.Length == 1 ? "1 entry" : $"{Entries.Length} entries";
     public Entry[] Entries { get; }
     public string[] Selected => Entries.Where(e => e.Checked).Select(e => e.Value).ToArray();

@@ -45,8 +45,19 @@ public class ScanResultsTests
     [InlineData("a.exe")]
     [InlineData("a.exe,b.exe,c.exe")]
     [InlineData("a.exe,c.exe")]
+    [InlineData("a.exe,b.exe,B.EXE")]
     public void Changes_outside_the_app_require_another_review(string values)
     {
         Assert.False(_apps.CanRemove(values.Split(','), new[] { "a.exe" }));
+    }
+
+    [Fact]
+    public void Reordered_duplicates_must_retain_their_counts()
+    {
+        Finding list = new("HidHide", "Devices", FindingKind.Maintenance, new[] { "A", "A", "B" });
+        string[] selected = { "B" };
+        Assert.True(list.CanRemove(new[] { "b", "A", "a" }, selected));
+        Assert.False(list.CanRemove(new[] { "A", "B" }, selected));
+        Assert.False(list.CanRemove(new[] { "A", "B", "B" }, selected));
     }
 }

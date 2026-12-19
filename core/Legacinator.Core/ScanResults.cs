@@ -31,7 +31,12 @@ public class Finding
     // Reject a stale snapshot before changing a list that another application can edit.
     public bool CanRemove(IEnumerable<string> current, IReadOnlyCollection<string> selected)
     {
-        var entries = new HashSet<string>(Values, StringComparer.OrdinalIgnoreCase);
-        return selected.Count > 0 && entries.SetEquals(current) && selected.All(entries.Contains);
+        if (selected.Count == 0) return false;
+
+        // Order and case can change between reads. Each occurrence still counts.
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        return Values.OrderBy(value => value, comparer)
+                   .SequenceEqual(current.OrderBy(value => value, comparer), comparer)
+               && !selected.Except(Values, comparer).Any();
     }
 }

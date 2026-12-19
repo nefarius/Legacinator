@@ -5,15 +5,14 @@
     WindowStartupLocation="CenterScreen" Icon="logo.ico" Title="Nefarius™ Legacinator"
     Loaded="MainWindow_OnLoaded" PreviewKeyDown="OnPreviewKeyDown"
     Width="780" Height="710" MinWidth="580" MinHeight="395"
-    Background="#14151B" Foreground="#F6F5FB" FontFamily="Segoe UI" FontSize="14"
-    WindowTitleBrush="#1B1C24" NonActiveWindowTitleBrush="#1B1C24"
+    Background="{DynamicResource ScanBackground}" Foreground="{DynamicResource PrimaryText}" FontFamily="Segoe UI" FontSize="14"
+    WindowTitleBrush="{DynamicResource TitleSurface}" NonActiveWindowTitleBrush="{DynamicResource TitleSurface}"
     TitleCharacterCasing="Normal" UseLayoutRounding="True">
     <mah:MetroWindow.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
-        <SolidColorBrush x:Key="Muted" Color="#B5B6C7"/>
         <Style x:Key="Action" TargetType="ButtonBase">
-            <Setter Property="Foreground" Value="#F2F1FA"/>
-            <Setter Property="Background" Value="#333442"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}"/>
+            <Setter Property="Background" Value="{DynamicResource ButtonSurface}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Padding" Value="15,8"/>
@@ -27,10 +26,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="#A994FF"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource ScanAccent}"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="White"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource MahApps.Brushes.ThemeForeground}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Surface" Property="Opacity" Value=".72"/>
@@ -64,12 +63,12 @@
                           AutomationProperties.Name="{Binding Value}"
                           Visibility="{Binding DataContext.IsList, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource Visible}}"/>
                 <TextBox Grid.Column="1" Text="{Binding Value, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
-                         FontFamily="Consolas" FontSize="13" Background="Transparent" Foreground="#E1E0EB"
+                         FontFamily="Consolas" FontSize="13" Background="Transparent" Foreground="{DynamicResource PrimaryText}"
                          BorderThickness="0" Padding="4" VerticalContentAlignment="Center" Style="{x:Null}"/>
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="Finding">
-            <Border BorderThickness="0,1,0,0" BorderBrush="#343541" Padding="18,13">
+            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Divider}" Padding="18,13">
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -78,19 +77,20 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" FontSize="18">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" VerticalAlignment="Center" FontSize="18"
+                                   AutomationProperties.Name="{Binding Kind}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Text" Value="&#xE7BA;"/>
-                                    <Setter Property="Foreground" Value="#FFC173"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource ScanWarning}"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Kind}" Value="Critical">
                                             <Setter Property="Text" Value="&#xE783;"/>
-                                            <Setter Property="Foreground" Value="#FF909B"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource ScanCritical}"/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsList}" Value="True">
                                             <Setter Property="Text" Value="&#xECAA;"/>
-                                            <Setter Property="Foreground" Value="#BEADFF"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource ScanAccent}"/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Title}" Value="Application list">
                                             <Setter Property="Text" Value="&#xE71D;"/>
@@ -100,11 +100,12 @@
                             </TextBlock.Style>
                         </TextBlock>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
-                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="15" Foreground="#F1F1FA"/>
+                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="15" Foreground="{DynamicResource PrimaryText}"/>
                             <TextBlock Text="{Binding CountLabel}" Foreground="{StaticResource Muted}" FontSize="13"
                                        Visibility="{Binding IsList, Converter={StaticResource Visible}}"/>
                         </StackPanel>
-                        <ToggleButton Grid.Column="2" x:Name="Disclosure" AutomationProperties.Name="{Binding Title}" Style="{StaticResource Action}"
+                        <ToggleButton Grid.Column="2" x:Name="Disclosure" AutomationProperties.Name="{Binding DisclosureName}"
+                                      Style="{StaticResource Action}"
                                       VerticalAlignment="Center" IsChecked="{Binding IsExpanded, Mode=TwoWay}"
                                       Visibility="{Binding HasDetails, Converter={StaticResource Visible}}">
                             <StackPanel Orientation="Horizontal">
@@ -126,7 +127,7 @@
                         <Button Grid.Column="3" Content="{Binding Button}" Style="{StaticResource Action}" Margin="8,0,0,0"
                                 VerticalAlignment="Center" Click="Act" Visibility="{Binding HasAction, Converter={StaticResource Visible}}"/>
                     </Grid>
-                    <Border Background="#171820" CornerRadius="6" Margin="0,12,0,0" Padding="12,6"
+                    <Border Background="{DynamicResource DetailSurface}" CornerRadius="6" Margin="0,12,0,0" Padding="12,6"
                             Visibility="{Binding IsChecked, ElementName=Disclosure, Converter={StaticResource Visible}}">
                         <StackPanel>
                             <ItemsControl ItemsSource="{Binding Entries}" ItemTemplate="{StaticResource Entry}"/>
@@ -134,7 +135,7 @@
                                 <Button Content="{Binding SelectLabel}" Style="{StaticResource Link}" Click="SelectAll"/>
                                 <Button Content="{Binding RemoveLabel}" IsEnabled="{Binding HasSelection}"
                                         Style="{StaticResource Action}" Margin="8,0" Click="Act"/>
-                                <Button Content="Clear all" Tag="All" Style="{StaticResource Link}" Foreground="#FFA1AD" Click="Act"/>
+                                <Button Content="Clear all" Tag="All" Style="{StaticResource Link}" Foreground="{DynamicResource ScanCritical}" Click="Act"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -142,9 +143,9 @@
             </Border>
         </DataTemplate>
         <DataTemplate x:Key="Product">
-            <Border CornerRadius="10" Background="#21222C" BorderThickness="1" BorderBrush="#343541" Margin="0,0,0,8">
+            <Border CornerRadius="10" Background="{DynamicResource CardSurface}" BorderThickness="1" BorderBrush="{DynamicResource Divider}" Margin="0,0,0,8">
                 <StackPanel>
-                    <TextBlock Text="{Binding Key}" Margin="18,12" FontSize="17" FontWeight="SemiBold" Foreground="#FAF9FF"/>
+                    <TextBlock Text="{Binding Key}" Margin="18,12" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"/>
                     <ItemsControl ItemsSource="{Binding}" ItemTemplate="{StaticResource Finding}"/>
                 </StackPanel>
             </Border>
@@ -158,10 +159,10 @@
         </Grid.RowDefinitions>
         <Grid Margin="26,20,26,16">
             <StackPanel>
-                <TextBlock Text="System scan" FontSize="27" FontWeight="SemiBold" Foreground="#FAF9FF"/>
+                <TextBlock Text="System scan" FontSize="27" FontWeight="SemiBold" Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"/>
                 <TextBlock x:Name="LastChecked" Text="Preparing scan…" Foreground="{StaticResource Muted}" FontSize="13"/>
             </StackPanel>
-            <Button x:Name="Recheck" Style="{StaticResource Action}" Background="#BCA9FF" Foreground="#21163E"
+            <Button x:Name="Recheck" Style="{StaticResource Action}" Background="{DynamicResource ScanAccent}" Foreground="{DynamicResource OnAccent}"
                     ToolTip="Scan again (F5)" Click="RecheckClicked" HorizontalAlignment="Right" VerticalAlignment="Center"
                     AutomationProperties.Name="Recheck" Padding="17,10">
                 <StackPanel Orientation="Horizontal">
@@ -173,14 +174,16 @@
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                       Padding="26,0,26,16" HorizontalContentAlignment="Stretch">
             <StackPanel>
-                <Border Background="#20242C" CornerRadius="10" Padding="18,16">
+                <Border Background="{DynamicResource StatusSurface}" CornerRadius="10" Padding="18,16">
                     <DockPanel>
-                        <TextBlock x:Name="StatusGlyph" FontFamily="Segoe MDL2 Assets" Text="&#xE895;" Foreground="#B6A2FF"
+                        <TextBlock x:Name="StatusGlyph" AutomationProperties.Name="Scan status"
+                                   FontFamily="Segoe MDL2 Assets" Text="&#xE895;" Foreground="{DynamicResource ScanAccent}"
                                    FontSize="30" VerticalAlignment="Center" Margin="0,0,15,0"/>
                         <StackPanel>
-                            <TextBlock x:Name="Summary" Text="Preparing scan…" FontSize="18" FontWeight="SemiBold" Foreground="#F8F9FF"/>
+                            <TextBlock x:Name="Summary" AutomationProperties.LiveSetting="Polite"
+                                       Text="Preparing scan…" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource MahApps.Brushes.ThemeForeground}"/>
                             <TextBlock x:Name="Subtitle" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
-                            <ProgressBar x:Name="ScanProgress" IsIndeterminate="True" Height="3" Margin="0,8,0,0" Foreground="#BCA9FF"/>
+                            <ProgressBar x:Name="ScanProgress" IsIndeterminate="True" Height="3" Margin="0,8,0,0" Foreground="{DynamicResource ScanAccent}"/>
                         </StackPanel>
                     </DockPanel>
                 </Border>
@@ -196,7 +199,7 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
-        <Border Grid.Row="2" BorderBrush="#30313A" BorderThickness="0,1,0,0" Padding="26,9,16,9">
+        <Border Grid.Row="2" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0" Padding="26,9,16,9">
             <DockPanel>
                 <TextBlock x:Name="VersionLabel" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="13"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

@@ -86,7 +86,7 @@ public partial class MainWindow
                 catch (ParsingException ex)
                 {
                     Log.Warning(ex, "Corrupt ViGEmBus updater file {Path}", path);
-                    AddRepair("ViGEmBus", $"Corrupt {Path.GetFileName(path)}",
+                    RegisterViGEmBusRepair($"Corrupt {Path.GetFileName(path)}",
                         () => RestoreViGEmBusConfig(path), new[] { path });
                 }
             }
@@ -105,14 +105,7 @@ public partial class MainWindow
                     }
                 }
 
-                if (_isInUpdaterMode)
-                {
-                    QueueAction(FixConfigs);
-                }
-                else
-                {
-                    AddRepair("ViGEmBus", "Outdated updater configuration", FixConfigs, outdated);
-                }
+                RegisterViGEmBusRepair("Outdated updater configuration", FixConfigs, outdated);
             }
         }
         catch (Exception ex)
@@ -122,6 +115,17 @@ public partial class MainWindow
         }
 
         Log.Logger.Information("Done");
+    }
+
+    private void RegisterViGEmBusRepair(string title, Action repair, IEnumerable<string> paths)
+    {
+        if (_isInUpdaterMode)
+        {
+            QueueAction(repair);
+            return;
+        }
+
+        AddRepair("ViGEmBus", title, repair, paths);
     }
 
     private static IEnumerable<string> FindViGEmBusConfigs()
@@ -145,7 +149,9 @@ public partial class MainWindow
 
     private static bool NeedsViGEmBusUpdate(string path, out IniData data)
     {
-        data = new FileIniDataParser().ReadFile(path, new UTF8Encoding(false));
+        // Open separately so an inaccessible file cannot be mistaken for malformed INI data.
+        using StreamReader reader = new(path, new UTF8Encoding(false));
+        data = new FileIniDataParser().ReadData(reader);
         return !string.Equals(data["General"]["URL"], Constants.ViGEmBusUpdaterNewUrl, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -158,7 +164,10 @@ public partial class MainWindow
         }
         catch (ParsingException)
         {
-            // Only replace the specific file if it is still corrupt.
+            // Keep the original settings recoverable, including for unattended repairs.
+            string backup = $"{updaterIniFilePath}.{Guid.NewGuid():N}.bak";
+            File.Copy(updaterIniFilePath, backup);
+            Log.Information("Backed up corrupt ViGEmBus configuration to {Backup}", backup);
         }
 
         const string healthyIniContent = $$"""

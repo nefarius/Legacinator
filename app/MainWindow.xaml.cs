@@ -8,9 +8,10 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 
 using IniParser;
 using IniParser.Exceptions;
@@ -113,6 +114,8 @@ public partial class MainWindow : MetroWindow
     {
         if (_busy) return;
 
+        var previousFocus = Keyboard.FocusedElement as UIElement;
+        bool restoreFocus = Recheck.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin;
         _busy = true;
         Recheck.IsEnabled = Results.IsEnabled = false;
         try
@@ -123,6 +126,14 @@ public partial class MainWindow : MetroWindow
         {
             _busy = false;
             Recheck.IsEnabled = Results.IsEnabled = true;
+            if (restoreFocus && IsActive && !_isInUpdaterMode)
+            {
+                // A cancelled dialog leaves the original control intact. A rescan replaces it.
+                if (previousFocus is not { IsVisible: true, IsEnabled: true } || !previousFocus.Focus())
+                {
+                    Recheck.Focus();
+                }
+            }
         }
     }
 
@@ -135,12 +146,17 @@ public partial class MainWindow : MetroWindow
         if (!e.IsRepeat) await RunExclusiveAsync(Refresh);
     }
 
-    private void ShowStatus(string title, string detail, string icon, string color)
+    private void ShowStatus(string title, string detail, string icon, string brushKey)
     {
         Summary.Text = title;
         Subtitle.Text = detail;
         StatusGlyph.Text = icon;
-        StatusGlyph.Foreground = (Brush)new BrushConverter().ConvertFromString(color)!;
+        StatusGlyph.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
+        AutomationProperties.SetName(Summary, $"{title}. {detail}");
+        if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+        {
+            UIElementAutomationPeer.CreatePeerForElement(Summary)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
     }
 
     private async Task Refresh()
@@ -149,7 +165,7 @@ public partial class MainWindow : MetroWindow
         _rows.Clear();
         _actionsToRun.Clear();
         ScanProgress.Visibility = Visibility.Visible;
-        ShowStatus("Scanning…", "Checking devices and driver configurations", "\uE895", "#B6A2FF");
+        ShowStatus("Scanning…", "Checking devices and driver configurations", "\uE895", "ScanAccent");
         bool timedOut = false;
         try
         {
@@ -199,7 +215,7 @@ public partial class MainWindow : MetroWindow
             string detail = optional == 0 ? "No optional maintenance available" :
                 optional == 1 ? "1 optional maintenance action" : $"{optional} optional maintenance actions";
             ShowStatus(issues == 0 ? "No issues detected" : issues == 1 ? "1 issue detected" : $"{issues} issues detected",
-                detail, issues == 0 ? "\uE73E" : "\uE7BA", issues == 0 ? "#65DEB1" : "#FFC173");
+                detail, issues == 0 ? "\uE73E" : "\uE7BA", issues == 0 ? "ScanSuccess" : "ScanWarning");
             LastChecked.Text = $"Last checked at {DateTime.Now:T}";
             Log.Information("Scan complete: {Issues} issues, {Optional} maintenance actions", issues, optional);
         }
@@ -226,7 +242,7 @@ public partial class MainWindow : MetroWindow
             _actionsToRun.Clear();
             IssueSection.Visibility = MaintenanceSection.Visibility = Visibility.Collapsed;
             LastChecked.Text = "Last scan failed";
-            ShowStatus("Scan incomplete", "Open the log for details, then try Recheck.", "\uE783", "#FF909B");
+            ShowStatus("Scan incomplete", "Open the log for details, then try Recheck.", "\uE783", "ScanCritical");
             if (_isInUpdaterMode)
             {
                 await this.ShowMessageAsync("Update failed", "Check Legacinator.log for details.");

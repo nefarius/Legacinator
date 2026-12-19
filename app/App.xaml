@@ -12,6 +12,21 @@
                 <ResourceDictionary
                     Source="pack://application:,,,/MahApps.Metro;component/Styles/Themes/dark.purple.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- Scan surfaces and semantic colors shared by the status and result views. -->
+            <SolidColorBrush x:Key="ScanBackground" Color="#14151B"/>
+            <SolidColorBrush x:Key="TitleSurface" Color="#1B1C24"/>
+            <SolidColorBrush x:Key="CardSurface" Color="#21222C"/>
+            <SolidColorBrush x:Key="DetailSurface" Color="#171820"/>
+            <SolidColorBrush x:Key="StatusSurface" Color="#20242C"/>
+            <SolidColorBrush x:Key="ButtonSurface" Color="#333442"/>
+            <SolidColorBrush x:Key="Divider" Color="#343541"/>
+            <SolidColorBrush x:Key="PrimaryText" Color="#F2F1FA"/>
+            <SolidColorBrush x:Key="Muted" Color="#B5B6C7"/>
+            <SolidColorBrush x:Key="ScanAccent" Color="#BCA9FF"/>
+            <SolidColorBrush x:Key="OnAccent" Color="#21163E"/>
+            <SolidColorBrush x:Key="ScanSuccess" Color="#65DEB1"/>
+            <SolidColorBrush x:Key="ScanWarning" Color="#FFC173"/>
+            <SolidColorBrush x:Key="ScanCritical" Color="#FF909B"/>
             <Style TargetType="Label">
                 <Setter Property="FontFamily" Value="Segoe UI Light" />
                 <Setter Property="FontSize" Value="24px" />
