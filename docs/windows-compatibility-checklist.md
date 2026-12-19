@@ -41,6 +41,7 @@ For each row, record the tile text, then test detection only, a manual tile clic
 
 - Install current and outdated Gen1 instances in both enumeration orders. Check that the current instance and its package survive. Repeat after upgrading the outdated instance between scan and click.
 - Record published INF names before and after each cleanup. Include unrelated unbound packages with similar names, multiple SCP instances sharing a package, and a device rebound to a different class. Confirm unrelated packages survive.
+- Deny removal of the HidGuardian upper filter. Confirm cleanup stops with the device and package intact if the filter remains or verification fails. Repeat with the filter already absent and confirm device cleanup proceeds.
 - Deny removal of one device sharing a package with another. Confirm the package remains and the application reports incomplete cleanup.
 - Test both ViGEmBus INI names with only one stale or corrupt file. Check that repair leaves the healthy file byte-for-byte unchanged.
 - Deny deletion of the BthPS3 updater task. Check the log and verify updater mode reports failure.

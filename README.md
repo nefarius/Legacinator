@@ -55,7 +55,7 @@ and fails on high or critical NuGet advisories.
 Driver removal targets packages bound to detected devices. Unbound driver-store copies may remain.
 Check `Legacinator.log` if a device is skipped or a package is retained. When a parent process name contains
 `updater`, Legacinator skips the device refresh and release check and automatically applies queued updater
-repairs. Driver removal still requires a manual tile click.
+repairs, then exits without offering driver removal. Launch Legacinator directly to use the removal tiles.
 
 ## Download
 

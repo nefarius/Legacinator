@@ -16,12 +16,13 @@ namespace Legacinator;
 public partial class MainWindow
 {
     private async Task RemoveDevicesAsync(Func<IEnumerable<string>> findInstances, string packageName,
-        string driverFileName, Func<PnPDevice, bool> eligible, Action prepare = null)
+        string driverFileName, Func<PnPDevice, bool> eligible, Func<bool> ensureFilterRemoved = null)
     {
         ProgressDialogController controller =
             await this.ShowProgressAsync("Please wait...", "Removing legacy devices and their driver packages");
 
         bool failed = false;
+        bool filterBlocked = false;
         try
         {
             await Task.Run(() =>
@@ -30,7 +31,13 @@ public partial class MainWindow
                 HashSet<string> instances = new(findInstances(), StringComparer.OrdinalIgnoreCase);
                 HashSet<string> packages = new(StringComparer.OrdinalIgnoreCase);
                 HashSet<string> retained = new(StringComparer.OrdinalIgnoreCase);
-                prepare?.Invoke();
+
+                // Keep the driver installed while the class may still reference its service.
+                if (ensureFilterRemoved != null && !ensureFilterRemoved())
+                {
+                    filterBlocked = true;
+                    return;
+                }
 
                 foreach (string id in instances)
                 {
@@ -71,11 +78,17 @@ public partial class MainWindow
             await controller.CloseAsync();
         }
 
-        if (failed)
+        if (filterBlocked)
+        {
+            await this.ShowMessageAsync("Cleanup blocked",
+                "Legacinator could not confirm removal of the HidGuardian class filter. " +
+                "The devices and driver packages were left in place. Check Legacinator.log for details.");
+        }
+        else if (failed)
         {
             await this.ShowMessageAsync("Cleanup incomplete", "Check Legacinator.log for details before retrying.");
         }
-        else if (prepare != null)
+        else if (ensureFilterRemoved != null)
         {
             await this.ShowMessageAsync("Reboot recommended", "Restart Windows to finish removing the class filter.");
         }

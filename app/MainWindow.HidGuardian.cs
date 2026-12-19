@@ -22,7 +22,7 @@ public partial class MainWindow
             ResultsPanel.Children.Add(CreateNewTile("HidGuardian is installed", HidGuardianOnClicked));
         }
 
-        if (DeviceClassFilters.GetUpper(DeviceClassIds.HumanInterfaceDevices)?.Contains("HidGuardian") ?? false)
+        if (HasHidGuardianFilter())
         {
             ResultsPanel.Children.Add(CreateNewTile("Partial HidGuardian installation found", HidGuardianOnClicked,
                 true));
@@ -41,6 +41,40 @@ public partial class MainWindow
         }, Constants.HidGuardianInfName, "HidGuardian.sys",
             device => string.Equals(device.GetProperty<string[]>(DevicePropertyKey.Device_HardwareIds)?.FirstOrDefault(),
                 Constants.HidGuardianHardwareId, StringComparison.OrdinalIgnoreCase),
-            () => DeviceClassFilters.RemoveUpper(DeviceClassIds.HumanInterfaceDevices, "HidGuardian"));
+            EnsureHidGuardianFilterRemoved);
+    }
+
+    private static bool HasHidGuardianFilter()
+    {
+        return DeviceClassFilters.GetUpper(DeviceClassIds.HumanInterfaceDevices)?
+            .Contains("HidGuardian", StringComparer.OrdinalIgnoreCase) ?? false;
+    }
+
+    private static bool EnsureHidGuardianFilterRemoved()
+    {
+        try
+        {
+            DeviceClassFilters.RemoveUpper(DeviceClassIds.HumanInterfaceDevices, "HidGuardian");
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "HidGuardian filter removal failed, checking the current filter list");
+        }
+
+        try
+        {
+            if (!HasHidGuardianFilter())
+            {
+                return true;
+            }
+
+            Log.Error("HidGuardian is still registered as an upper filter");
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Unable to verify the HID upper filters");
+        }
+
+        return false;
     }
 }
