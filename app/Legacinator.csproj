@@ -53,7 +53,7 @@
     <PackageReference Include="Nefarius.Utilities.DeviceManagement" Version="6.2.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
     <PackageReference Include="System.Text.Json" Version="11.0.1" />
     <PackageReference Include="TaskScheduler" Version="2.12.2" />
     <PackageReference Include="MinVer" Version="8.0.0">
