@@ -15,6 +15,14 @@ known legacy (outdated, potentially faulty) device drivers (leftovers
 from [ScpToolkit](https://github.com/nefarius/ScpToolkit), outdated [ViGEmBus](https://github.com/nefarius/ViGEmBus) copies
 etc.) and provides a solution to the user.
 
+## Download
+
+👉 [Get the latest signed release from here](../../releases/latest). Use at your own risk. No support provided
+whatsoever.
+
+If you grab `Legacinator.zip`, extract it and keep `Legacinator.exe` and `Legacinator.exe.config` together. The
+direct `Legacinator.exe` download is the same signed program.
+
 ## Features
 
 - Detects and removes drivers from [ScpToolkit](https://github.com/nefarius/ScpToolkit) installations
@@ -30,39 +38,29 @@ etc.) and provides a solution to the user.
 
 ## Environment
 
-This tool was built for **Windows 10** or later. Anything lower might work but is not supported. It requires .NET Framework 4.8 and administrator privileges.
+This tool was built for **Windows 10** or later. Anything lower might work but is not supported. Since .NET 4.8 ships
+with Windows, the tool should be ready to run once downloaded. It requires administrator privileges.
 
-Automated builds produce the .NET Framework 4.8 executable and run the portable detection tests. Snapshot-backed
-Windows 10 and Windows 11 checks are listed in
-[docs/windows-compatibility-checklist.md](docs/windows-compatibility-checklist.md).
+## How to use
 
-## Building and testing
+Run `Legacinator.exe` and accept the administrator prompt. The first scan starts on its own.
 
-Use the .NET 10 SDK selected by `global.json` and the .NET Framework 4.8 targeting pack on Windows.
+Use **Recheck** or **F5** to run another scan. Expand **Details** to inspect affected devices or configuration files.
+Driver removal applies to matching components in that row. Review the confirmation before proceeding.
 
-```sh
-dotnet restore Legacinator.sln
-dotnet build Legacinator.sln -c Release --no-restore
-dotnet test Legacinator.sln -c Release --no-build
-```
+Populated HidHide lists appear under **Optional maintenance**. They do not count as issues.
+Choose **Review** to copy paths or device IDs, select individual entries or clear the list. Rechecking preserves
+expanded lists and clears selections. If a list changes outside Legacinator, review the new entries before retrying.
 
-Keep `bin/Release/Legacinator.exe` and its `.exe.config` together. For portable tests alone, run
-`dotnet test tests/Legacinator.Core.Tests -c Release`. Restore checks direct and transitive dependencies
-and fails on high or critical NuGet advisories.
+Unused leftover driver packages also appear under **Optional maintenance**. Use **Details** to review a package, then
+**Remove package** to remove that one version. A staged package can be useful for rollback or a future device. Keep
+its installer if you might need it again.
 
-## Signed releases
+Check `Legacinator.log` if a device is skipped or a package is retained. Launch Legacinator directly for interactive
+cleanup.
 
-Set the Actions variable `SIGN_RELAY_SERVER` to the HTTPS relay URL and the Actions secret
-`SIGN_RELAY_CI_TOKEN` to the relay CI token. Pull requests exercise SignRelay in dry-run mode
-with dummy credentials. Pushes to master keep the unsigned CI artifact.
-
-Push a stable tag such as `v1.12.4` on the intended release commit. After both test jobs pass,
-the workflow checks the MinVer file version against the tag, signs the tested executable through
-[SignRelay](https://github.com/nefarius/SignRelay) and verifies its Authenticode signature.
-Review the generated notes and publish the draft manually. The draft keeps the direct
-`Legacinator.exe` download and adds `Legacinator.zip` with the signed executable and its config.
-
-## Unattended runs
+<details>
+<summary>Unattended & command-line runs</summary>
 
 Run from an elevated process with a writable working directory. Windows may prompt for elevation
 otherwise. With no arguments Legacinator keeps its usual GUI and updater-launch behavior.
@@ -92,22 +90,16 @@ $run.ExitCode
 | 2 | Invalid arguments. No scan ran. |
 | 3 | Scan incomplete, repair failed or a configuration still needs repair after the rescan. |
 
-## Cleanup behavior
+</details>
+
+<details>
+<summary>Cleanup details & unused driver packages</summary>
 
 Driver removal targets packages bound to detected devices. Unused legacy packages have a separate, optional action.
 Check `Legacinator.log` if a device is skipped or a package is retained. When a parent process name contains
 `updater`, Legacinator skips the device refresh and release check and automatically applies queued updater
 repairs, then exits without offering driver removal. When replacing a corrupt ViGEmBus updater configuration,
 Legacinator saves the original alongside it with a unique `.bak` suffix. Launch Legacinator directly for interactive cleanup.
-
-## Reviewing results
-
-Use **Recheck** or **F5** to run another scan. Expand **Details** to inspect affected devices or configuration files.
-Driver removal applies to matching components in that row. Review the confirmation before proceeding.
-
-Populated HidHide lists appear under **Optional maintenance**. They do not count as issues.
-Choose **Review** to copy paths or device IDs, select individual entries or clear the list. Rechecking preserves
-expanded lists and clears selections. If a list changes outside Legacinator, review the new entries before retrying.
 
 ### Unused driver packages
 
@@ -121,10 +113,13 @@ one version. A staged package can be useful for rollback or a future device. Kee
 need it again. Legacinator rechecks eligibility after confirmation, requests removal without force and verifies
 the result. This action never runs in updater mode.
 
-## Download
+</details>
 
-👉 [Get the latest signed release from here](../../releases/latest). Use at your own risk. No support provided
-whatsoever.
+## Development
+
+Building, testing and signed release steps live in [docs/development.md](docs/development.md).
+Snapshot-backed Windows 10 and Windows 11 checks are listed in
+[docs/windows-compatibility-checklist.md](docs/windows-compatibility-checklist.md).
 
 ## Sources & 3rd party credits
 
